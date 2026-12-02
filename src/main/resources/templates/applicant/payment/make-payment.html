@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="_csrf"        th:content="${_csrf.token}"/>
+    <meta name="_csrf_header" th:content="${_csrf.headerName}"/>
+    <title>Processing Payment...</title>
+    <link rel="stylesheet" th:href="@{/css/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/css/applicant/payment.css}">
+
+    <!-- Cashfree Drop-in Checkout SDK (v3) -->
+    <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
+    <script defer th:src="@{/js/applicant/payment-bridge.js}"></script>
+</head>
+<body class="bg-light d-flex align-items-center justify-content-center payment-full-height">
+
+<div class="text-center">
+    <div class="spinner-border text-primary mb-3" role="status"></div>
+    <h3 class="fw-bold">Connecting to Secure Payment Gateway...</h3>
+    <p class="text-muted mb-4">Order ID: <span th:text="${cfOrderId}" class="fw-bold text-dark"></span></p>
+
+    <!--
+        Cashfree's Drop-in Checkout completes the payment inside this page (or its own
+        iframe/redirect flow) and then sends the browser to our return_url itself —
+        there is no client-side signature to relay back to the server. The server
+        never trusts that redirect either: PaymentController#paymentCallback and the
+        webhook both re-verify the order status directly against Cashfree's API
+        before finalizing anything.
+    -->
+
+    <!--
+        payCfBtn is the visible fallback if the checkout doesn't auto-open.
+        data-* attributes carry the values the JS needs.
+    -->
+    <button id="payCfBtn"
+            class="btn btn-outline-primary d-none"
+            th:data-order-id="${cfOrderId}"
+            th:data-session-id="${cfSessionId}">
+        Click here if the payment window does not open automatically
+    </button>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:replace="~{common/layout :: layout(~{::title}, ~{::#content})}">
+<head>
+    <title>Unallotted Applicants</title>
+</head>
+<body>
+<div id="content">
+    <link rel="stylesheet" th:href="@{/css/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/css/bootstrap-icons/bootstrap-icons.css}">
+
+    <header class="pt-3 pb-3 mb-4 border-bottom">
+        <h1 class="h3 fw-bold text-primary mb-0">Unallotted Applicants</h1>
+        <small class="text-muted d-block mb-2">Every REGULAR and LATE applicant who applied to your institute — including those already accepted somewhere.</small>
+        <ul class="small text-muted mb-0 ps-3">
+            <li>Click <strong>Allot This Applicant</strong> to pick a programme with an open seat, then confirm the fee has been paid offline — the applicant is placed as soon as you confirm.</li>
+            <li><strong>Allotment Status</strong> shows what happened to this applicant: <em>Not Allotted</em> means they were never matched; <em>Pending</em>/<em>Slide Up</em> means a decision is still open; <em>Rejected</em>/<em>Unattended</em> means an earlier offer lapsed; <em>Accepted</em> means they already hold a seat — click <strong>View Allotment Details</strong> to see where.</li>
+        </ul>
+    </header>
+
+    <div th:if="${errorMessage}" class="alert alert-danger" th:text="${errorMessage}"></div>
+
+    <!-- CUET / Non-CUET tabs -->
+    <ul class="nav nav-tabs mb-3" id="routeTabs">
+        <li class="nav-item">
+            <button class="nav-link active" id="tab-cuet-btn" data-applicant-type="WITH_ENTRANCE">CUET</button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link" id="tab-noncuet-btn" data-applicant-type="WITHOUT_ENTRANCE">Non-CUET</button>
+        </li>
+    </ul>
+
+    <!-- Filters -->
+    <div class="card shadow-sm mb-3">
+        <div class="card-body">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Search (name / application no.)</label>
+                    <input type="text" id="nameFilter" class="form-control" placeholder="Type to search...">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Programme</label>
+                    <select id="programmeFilter" class="form-select">
+                        <option value="">All Programmes</option>
+                        <option th:each="po : ${programmes}"
+                                th:value="${po.programmeOfferedId}"
+                                th:text="${po.programme.programmeName} + ' (' + ${po.shift} + ')'"></option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Shift</label>
+                    <select id="shiftFilter" class="form-select">
+                        <option value="">All Shifts</option>
+                        <option th:each="s : ${shifts}" th:value="${s}" th:text="${s}"></option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Allotment Status</label>
+                    <select id="statusFilter" class="form-select">
+                        <option value="">All</option>
+                        <option value="NOT_ALLOTTED">Not Allotted</option>
+                        <option value="PENDING">Pending</option>
+                        <option value="PENDING_VERIFICATION">Pending Verification</option>
+                        <option value="SLIDE_UP">Slide Up</option>
+                        <option value="REJECTED">Rejected</option>
+                        <option value="INSTITUTE_REJECTED">Institute Rejected</option>
+                        <option value="UNATTENDED">Unattended</option>
+                        <option value="ACCEPTED">Accepted</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button id="applyFiltersBtn" class="btn btn-primary w-100"><i class="bi bi-search me-1"></i>Search</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead>
+                    <tr>
+                        <th>Application No.</th>
+                        <th>Name</th>
+                        <th>Phone</th>
+                        <th>Route</th>
+                        <th>Pool</th>
+                        <th>Preferences at Your Institute</th>
+                        <th>Allotment Status</th>
+                        <th>Actions</th>
+                    </tr>
+                    </thead>
+                    <tbody id="applicantsTableBody">
+                    <tr><td colspan="8" class="text-center text-muted py-4">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div id="applicantsPagination"></div>
+        </div>
+    </div>
+
+    <!-- Personal Details Modal -->
+    <div class="modal fade" id="personalModal" tabindex="-1">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title">Personal Details</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body" id="personalModalBody">Loading...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Academic Details Modal -->
+    <div class="modal fade" id="academicModal" tabindex="-1">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title">Academic Details</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body" id="academicModalBody">Loading...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Preferences Modal -->
+    <div class="modal fade" id="preferencesModal" tabindex="-1">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title">All Programme Preferences</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body" id="preferencesModalBody">Loading...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Documents Modal -->
+    <div class="modal fade" id="documentsModal" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title">Uploaded Documents</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body" id="documentsModalBody">Loading...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Where an ACCEPTED applicant is actually seated -->
+    <div class="modal fade" id="allotmentDetailsModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-check-circle-fill text-success me-2"></i>Allotment Details</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <table class="table table-sm table-borderless mb-0">
+                        <tbody>
+                        <tr><th class="text-muted small text-uppercase" style="width:35%">Institute</th><td id="allotmentDetailsInstitute">-</td></tr>
+                        <tr><th class="text-muted small text-uppercase">Programme</th><td id="allotmentDetailsProgramme">-</td></tr>
+                        <tr><th class="text-muted small text-uppercase">Shift</th><td id="allotmentDetailsShift">-</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Zoomable document viewer — opened when a document preview thumbnail
+         above is clicked. Images support zoom in/out/reset (buttons, mouse
+         wheel, or pinch) since the plain thumbnails are too small/static to
+         actually read details on. PDFs render in an iframe (browser's own
+         PDF viewer already has zoom). -->
+    <div class="modal fade" id="documentZoomModal" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-centered">
+            <div class="modal-content bg-dark">
+                <div class="modal-header border-secondary py-2">
+                    <h6 class="modal-title text-white mb-0" id="documentZoomTitle">Document</h6>
+                    <div class="d-flex align-items-center gap-2">
+                        <div id="documentZoomControls" class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-outline-light" id="zoomOutBtn" title="Zoom out"><i class="bi bi-dash-lg"></i></button>
+                            <button type="button" class="btn btn-outline-light" id="zoomResetBtn" title="Reset zoom"><span id="zoomLevelLabel">100%</span></button>
+                            <button type="button" class="btn btn-outline-light" id="zoomInBtn" title="Zoom in"><i class="bi bi-plus-lg"></i></button>
+                        </div>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                </div>
+                <div class="modal-body p-0" style="height: 80vh; overflow: auto; background: #212529;" id="documentZoomBody">
+                    <div class="d-flex align-items-center justify-content-center h-100 w-100" id="documentZoomImageWrap">
+                        <img id="documentZoomImage" src="" alt="Document"
+                             style="max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: center center; transition: transform 0.1s ease-out; cursor: zoom-in; user-select: none;">
+                    </div>
+                    <iframe id="documentZoomFrame" class="w-100 h-100 border-0 d-none" src=""></iframe>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+    <script th:src="@{/js/institute/unallotted-applicants.js}"></script>
+</div>
+</body>
+</html>

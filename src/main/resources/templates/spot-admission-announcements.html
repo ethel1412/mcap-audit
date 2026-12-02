@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.w3.org/1999/xhtml">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spot Admission Announcements | Meghalaya Common Admission Portal</title>
+    <link rel="stylesheet" th:href="@{/css/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/css/css2.css}">
+    <link rel="stylesheet" th:href="@{/css/home.css}">
+    <style>
+        .spot-hero {
+            background: linear-gradient(135deg, #b3221a 0%, #d84315 60%, #f4511e 100%);
+            color: #fff;
+            padding: 3.5rem 0 3rem;
+        }
+        .spot-hero h1 {
+            font-weight: 800;
+            letter-spacing: .5px;
+        }
+        .spot-card {
+            border: none;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 8px 24px rgba(0,0,0,.08);
+            transition: transform .18s ease, box-shadow .18s ease;
+            height: 100%;
+        }
+        .spot-card:hover {
+            transform: translateY(-6px);
+            box-shadow: 0 14px 32px rgba(0,0,0,.14);
+        }
+        .spot-card .card-top-bar {
+            height: 6px;
+            background: linear-gradient(90deg, #d84315, #f4511e);
+        }
+        .spot-card .institute-icon {
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            background: #fdecea;
+            color: #d84315;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.4rem;
+            flex-shrink: 0;
+        }
+        .spot-card .badge-spot {
+            background: #d84315;
+            letter-spacing: .5px;
+        }
+    </style>
+</head>
+<body>
+<!-- Header -->
+<header class="main-header sticky-top">
+    <nav class="navbar navbar-expand-lg navbar-light bg-white">
+        <div class="container">
+            <a class="navbar-brand" href="/">
+                <img src="/images/emblem-logo.png" alt="Emblem Logo" class="header-logo me-2">
+                <div class="brand-text">
+                    <h1 class="mb-0">Meghalaya Common Admission Portal</h1>
+                    <p class="mb-0 tagline">Government of Meghalaya</p>
+                </div>
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="/">Home</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/about">About</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/contact-us">Contact Us</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/faq">FAQs</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/pdf/user-manual.pdf" target="_blank">
+                            User Manual
+                        </a>
+                    </li>
+
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="instituteDropdown" role="button" data-bs-toggle="dropdown">
+                            Institute
+                        </a>
+                        <ul class="dropdown-menu">
+                            <li><a class="dropdown-item" href="/institute-form">Registration</a></li>
+                            <li><a class="dropdown-item" href="/institute/status">Registration Status</a></li>
+                        </ul>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/login"
+                           data-bs-toggle="tooltip"
+                           data-bs-placement="bottom"
+                           title="Login for authorized users"><i class="fas fa-lock"></i>
+                            Login
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+</header>
+
+<!-- Page Hero -->
+<section class="spot-hero text-center">
+    <div class="container">
+        <span class="badge bg-white text-danger fw-bold px-3 py-2 mb-3"><i class="fas fa-bolt me-1"></i>LIVE</span>
+        <h1 class="display-6 mb-2"><i class="fas fa-bullhorn me-2"></i>Spot Admission Announcements</h1>
+        <p class="mb-0 fs-5">Institute-wise notices for spot / offline admission against vacant seats</p>
+    </div>
+</section>
+
+<!-- Announcements -->
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4">
+
+            <!-- Tura Government College - Non-CUET entrance test results, Morning Shift -->
+            <div class="col-md-6 col-lg-3">
+                <div class="card spot-card">
+                    <div class="card-top-bar"></div>
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex align-items-start gap-3 mb-3">
+                            <div class="institute-icon"><i class="fas fa-file-excel"></i></div>
+                            <div>
+                                <span class="badge badge-spot text-white mb-1">Entrance Test Results</span>
+                                <h5 class="mb-0">Tura Government College — Morning Shift</h5>
+                            </div>
+                        </div>
+                        <p class="text-muted flex-grow-1">
+                            Non-CUET entrance test results for FYUP 1st Semester B.A.
+                            (2026–27), Morning Shift — department-wise marks list for
+                            Political Science, Education, Garo, History, Philosophy,
+                            English, and Economics.
+                        </p>
+                        <div class="d-flex gap-2 mt-2">
+                            <a href="/notices/MORNING_SHIFT_NON-CUET_ENTRANCE_TEST_FOR_1_SEMESTER_BA_2026-27.xlsx" target="_blank" rel="noopener noreferrer" class="btn btn-outline-danger btn-sm flex-fill">
+                                <i class="fas fa-eye me-1"></i>View
+                            </a>
+                            <a href="/notices/MORNING_SHIFT_NON-CUET_ENTRANCE_TEST_FOR_1_SEMESTER_BA_2026-27.xlsx" download class="btn btn-danger btn-sm flex-fill">
+                                <i class="fas fa-download me-1"></i>Download
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tura Government College - Non-CUET entrance test results, Day Shift -->
+            <div class="col-md-6 col-lg-3">
+                <div class="card spot-card">
+                    <div class="card-top-bar"></div>
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex align-items-start gap-3 mb-3">
+                            <div class="institute-icon"><i class="fas fa-file-excel"></i></div>
+                            <div>
+                                <span class="badge badge-spot text-white mb-1">Entrance Test Results</span>
+                                <h5 class="mb-0">Tura Government College — Day Shift</h5>
+                            </div>
+                        </div>
+                        <p class="text-muted flex-grow-1">
+                            Non-CUET entrance test results for B.Com., B.Sc., and B.A.
+                            1st Semester (2026–27), Day Shift — department-wise marks list
+                            for Commerce, Chemistry, Physics, Botany, Zoology, Mathematics,
+                            Assamese, English, Economics, Geography, Garo, Education,
+                            Philosophy, Political Science, and History.
+                        </p>
+                        <div class="d-flex gap-2 mt-2">
+                            <a href="/notices/DAY_SHIFT_NON-CUET_ENTRANCE_TEST_BCOM__BSC___BA_2026-27__1_.xlsx" target="_blank" rel="noopener noreferrer" class="btn btn-outline-danger btn-sm flex-fill">
+                                <i class="fas fa-eye me-1"></i>View
+                            </a>
+                            <a href="/notices/DAY_SHIFT_NON-CUET_ENTRANCE_TEST_BCOM__BSC___BA_2026-27__1_.xlsx" download class="btn btn-danger btn-sm flex-fill">
+                                <i class="fas fa-download me-1"></i>Download
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <!-- Kiang Nangbah Govt. College - orientation programme notice -->
+            <div class="col-md-6 col-lg-3">
+                <div class="card spot-card">
+                    <div class="card-top-bar"></div>
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex align-items-start gap-3 mb-3">
+                            <div class="institute-icon"><i class="fas fa-university"></i></div>
+                            <div>
+                                <span class="badge badge-spot text-white mb-1">Orientation</span>
+                                <h5 class="mb-0">Kiang Nangbah Govt. College, Jowai</h5>
+                            </div>
+                        </div>
+                        <p class="text-muted flex-grow-1">
+                            Classes for the 1st Semester (Commerce &amp; Management, Mathematics,
+                            Natural &amp; Physical Science) will commence from
+                            <strong>20th August 2026 (Thursday)</strong>. The Orientation
+                            Programme for 1st Semester students will be held the same day,
+                            department-wise (Commerce, Physics, Zoology, Chemistry from
+                            10:00 AM; Mathematics, Botany from 12:00 Noon).
+                        </p>
+                        <div class="d-flex gap-2 mt-2">
+                            <a href="/notices/9__NOTICE_FOR_OREINTATION_PRTOGRAMME.pdf" target="_blank" rel="noopener noreferrer" class="btn btn-outline-danger btn-sm flex-fill">
+                                <i class="fas fa-eye me-1"></i>View
+                            </a>
+                            <a href="/notices/9__NOTICE_FOR_OREINTATION_PRTOGRAMME.pdf" download class="btn btn-danger btn-sm flex-fill">
+                                <i class="fas fa-download me-1"></i>Download
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kiang Nangbah Govt. College, Jowai -->
+            <div class="col-md-6 col-lg-3">
+                <div class="card spot-card">
+                    <div class="card-top-bar"></div>
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex align-items-start gap-3 mb-3">
+                            <div class="institute-icon"><i class="fas fa-university"></i></div>
+                            <div>
+                                <span class="badge badge-spot text-white mb-1">Selected List</span>
+                                <h5 class="mb-0">Kiang Nangbah Govt. College, Jowai</h5>
+                            </div>
+                        </div>
+                        <p class="text-muted flex-grow-1">
+                            The selected list of students for admission into FYUP 1st Semester
+                            (Mathematics, Natural &amp; Physical Science — Botany, Chemistry,
+                            Mathematics, Physics, Zoology) for the session 2026–27 has been
+                            released. Selected students must pay the Admission Fee through
+                            <strong>SBI Collect</strong>, using the Selected List Number, from
+                            <strong>14th August 2026</strong> till <strong>3:00 PM on 17th August 2026</strong>,
+                            failing which no claim for admission will be entertained.
+                        </p>
+                        <div class="d-flex gap-2 mt-2">
+                            <a href="/notices/SELECTED_LIST_SCIENCE_1ST_SEMESTER_2026.pdf" target="_blank" rel="noopener noreferrer" class="btn btn-outline-danger btn-sm flex-fill">
+                                <i class="fas fa-eye me-1"></i>View
+                            </a>
+                            <a href="/notices/SELECTED_LIST_SCIENCE_1ST_SEMESTER_2026.pdf" download class="btn btn-danger btn-sm flex-fill">
+                                <i class="fas fa-download me-1"></i>Download
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sohra Government College -->
+            <div class="col-md-6 col-lg-3">
+                <div class="card spot-card">
+                    <div class="card-top-bar"></div>
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex align-items-start gap-3 mb-3">
+                            <div class="institute-icon"><i class="fas fa-university"></i></div>
+                            <div>
+                                <span class="badge badge-spot text-white mb-1">Spot Admission</span>
+                                <h5 class="mb-0">Sohra Government College</h5>
+                            </div>
+                        </div>
+                        <p class="text-muted flex-grow-1">
+                            Offline admission for the academic session 2026–27 has commenced.
+                            Interested candidates are advised to visit the college and complete
+                            the admission process as per the notice.
+                        </p>
+                        <div class="d-flex gap-2 mt-2">
+                            <a href="/notices/WhatsApp_Image_2026-08-12_at_19_54_01.jpeg" target="_blank" rel="noopener noreferrer" class="btn btn-outline-danger btn-sm flex-fill">
+                                <i class="fas fa-eye me-1"></i>View
+                            </a>
+                            <a href="/notices/WhatsApp_Image_2026-08-12_at_19_54_01.jpeg" download class="btn btn-danger btn-sm flex-fill">
+                                <i class="fas fa-download me-1"></i>Download
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Williamnagar Government College -->
+            <div class="col-md-6 col-lg-3">
+                <div class="card spot-card">
+                    <div class="card-top-bar"></div>
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex align-items-start gap-3 mb-3">
+                            <div class="institute-icon"><i class="fas fa-university"></i></div>
+                            <div>
+                                <span class="badge badge-spot text-white mb-1">Spot Admission</span>
+                                <h5 class="mb-0">Williamnagar Government College</h5>
+                            </div>
+                        </div>
+                        <p class="text-muted flex-grow-1">
+                            No entrance examination will be conducted for B.A. 1st Semester
+                            admission for the academic session 2026–27. Offline spot admission
+                            will be conducted from <strong>12–13 August 2026</strong>.
+                        </p>
+                        <div class="d-flex gap-2 mt-2">
+                            <a href="/notices/DocScanner_12-Aug-2026_12-18_pm.pdf" target="_blank" rel="noopener noreferrer" class="btn btn-outline-danger btn-sm flex-fill">
+                                <i class="fas fa-eye me-1"></i>View
+                            </a>
+                            <a href="/notices/DocScanner_12-Aug-2026_12-18_pm.pdf" download class="btn btn-danger btn-sm flex-fill">
+                                <i class="fas fa-download me-1"></i>Download
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kiang Nangbah Govt. College - remaining seat allotment notice -->
+            <div class="col-md-6 col-lg-3">
+                <div class="card spot-card">
+                    <div class="card-top-bar"></div>
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex align-items-start gap-3 mb-3">
+                            <div class="institute-icon"><i class="fas fa-university"></i></div>
+                            <div>
+                                <span class="badge badge-spot text-white mb-1">Remaining Seats</span>
+                                <h5 class="mb-0">Kiang Nangbah Govt. College, Jowai</h5>
+                            </div>
+                        </div>
+                        <p class="text-muted flex-grow-1">
+                            Students/applicants who have not been selected in B.Sc. and B.Com.
+                            1st Semester 2026 are advised to come to the college on
+                            <strong>19th August, 11:00 AM to 2:00 PM, in Room 9</strong>, for
+                            allotment of remaining available seats (merit-based). Applicants
+                            must bring their original documents.
+                        </p>
+                        <div class="d-flex gap-2 mt-2">
+                            <a href="/notices/10__NOTICE_17__08__2026.pdf" target="_blank" rel="noopener noreferrer" class="btn btn-outline-danger btn-sm flex-fill">
+                                <i class="fas fa-eye me-1"></i>View
+                            </a>
+                            <a href="/notices/10__NOTICE_17__08__2026.pdf" download class="btn btn-danger btn-sm flex-fill">
+                                <i class="fas fa-download me-1"></i>Download
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tura Government College -->
+            <div class="col-md-6 col-lg-3">
+                <div class="card spot-card">
+                    <div class="card-top-bar"></div>
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex align-items-start gap-3 mb-3">
+                            <div class="institute-icon"><i class="fas fa-university"></i></div>
+                            <div>
+                                <span class="badge badge-spot text-white mb-1">Merit List / Spot</span>
+                                <h5 class="mb-0">Tura Government College</h5>
+                            </div>
+                        </div>
+                        <p class="text-muted flex-grow-1">
+                            The list of candidates selected for manual/offline admission has
+                            been released. Candidates are advised to check the notice and
+                            complete the admission process accordingly.
+                        </p>
+                        <div class="d-flex gap-2 mt-2">
+                            <a href="/notices/New_Document_98__11-Aug-2026_16-57-15.pdf" target="_blank" rel="noopener noreferrer" class="btn btn-outline-danger btn-sm flex-fill">
+                                <i class="fas fa-eye me-1"></i>View
+                            </a>
+                            <a href="/notices/New_Document_98__11-Aug-2026_16-57-15.pdf" download class="btn btn-danger btn-sm flex-fill">
+                                <i class="fas fa-download me-1"></i>Download
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Capt. Williamson Memorial Govt. College, Baghmara -->
+            <div class="col-md-6 col-lg-3">
+                <div class="card spot-card">
+                    <div class="card-top-bar"></div>
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex align-items-start gap-3 mb-3">
+                            <div class="institute-icon"><i class="fas fa-university"></i></div>
+                            <div>
+                                <span class="badge badge-spot text-white mb-1">Spot Admission</span>
+                                <h5 class="mb-0">Capt. Williamson Memorial Govt. College, Baghmara</h5>
+                            </div>
+                        </div>
+                        <p class="text-muted flex-grow-1">
+                            Admission against vacant seats through spot admission will be
+                            conducted on <strong>13 August 2026</strong>. Interested candidates
+                            are advised to contact the college and complete the admission
+                            formalities.
+                        </p>
+                        <div class="d-flex gap-2 mt-2">
+                            <a href="/notices/Scanned_20260812_125939.pdf" target="_blank" rel="noopener noreferrer" class="btn btn-outline-danger btn-sm flex-fill">
+                                <i class="fas fa-eye me-1"></i>View
+                            </a>
+                            <a href="/notices/Scanned_20260812_125939.pdf" download class="btn btn-danger btn-sm flex-fill">
+                                <i class="fas fa-download me-1"></i>Download
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+
+        </div>
+    </div>
+</section>
+<footer class="main-footer">
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-lg-4">
+                <div class="footer-brand mb-3">
+                    <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='15' fill='%23ffffff'/><text x='50' y='55' font-family='Arial' font-size='18' fill='%230F4C81' text-anchor='middle'>MCAP</text></svg>" alt="MCAP Logo" class="footer-logo">
+                    <h4 class="text-white">Meghalaya Common Admission Portal</h4>
+                </div>
+                <p class="text-white-50">A centralized platform for admissions to higher education institutions in Meghalaya, Government of Meghalaya.</p>
+                <div class="social-links mt-3">
+                    <a href="#" class="text-white"><i class="fab fa-facebook-f"></i></a>
+                    <a href="#" class="text-white"><i class="fab fa-twitter"></i></a>
+                    <a href="#" class="text-white"><i class="fab fa-instagram"></i></a>
+                    <a href="#" class="text-white"><i class="fab fa-youtube"></i></a>
+                </div>
+            </div>
+            <div class="col-lg-2 col-md-4">
+                <h5 class="text-white mb-3">Quick Links</h5>
+                <ul class="footer-links">
+                    <li><a href="/" class="text-white-50">Home</a></li>
+                    <li><a href="/about" class="text-white-50">About MCAP</a></li>
+                    <li><a href="/institute-form" class="text-white-50">Institute Registration</a></li>
+                    <li><a href="/contact" class="text-white-50">Contact Us</a></li>
+                </ul>
+            </div>
+            <div class="col-lg-3 col-md-4">
+                <h5 class="text-white mb-3">Login</h5>
+                <ul class="footer-links">
+                    <li><a href="/login" class="text-white-50">Login</a></li>
+                </ul>
+            </div>
+            <div class="col-lg-3 col-md-4">
+                <h5 class="text-white mb-3">Contact Us</h5>
+                <ul class="footer-contact">
+                    <li class="text-white-50">
+                        <i class="fas fa-map-marker-alt"></i>
+                        State Higher Education Council, Meghalaya
+                    </li>
+                    <li class="text-white-50">
+                        <i class="fas fa-phone-alt"></i>
+                        +91 7085396077
+                    </li>
+                    <li class="text-white-50">
+                        <i class="fas fa-envelope"></i>
+                        mcap[dot]shec[at]gmail[dot]com
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="copyright text-center text-white-50">
+            <p class="mb-0">&copy; Designed and Developed by National Informatics Centre, Meghalaya</p>
+            <p class="mb-0">&copy; 2026 Meghalaya Common Admission Portal. All Rights Reserved.</p>
+        </div>
+    </div>
+</footer>
+
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+<script th:src="@{/js/accessibility-widget.js}" defer></script>
+</body>
+</html>

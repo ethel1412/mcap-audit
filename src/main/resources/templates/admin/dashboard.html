@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{common/layout :: layout(~{::title}, ~{::main})}">
+
+<head>
+    <title>Admin Dashboard - MCAP</title>
+</head>
+
+<body>
+<th:block th:fragment="main">
+    <section class="container-fluid px-4 py-4">
+        <div class="row">
+            <div class="col-12">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h2 class="text-primary">
+                        <i class="fas fa-tachometer-alt me-2"></i>Admin Dashboard
+                    </h2>
+                    <div class="text-muted">
+                        <i class="fas fa-clock me-2"></i>
+                        <span id="last-updated">Loading...</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Stats Cards -->
+        <div class="row mb-4" id="stats-container">
+            <!-- Loading spinner -->
+            <div class="col-12 text-center py-5">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading statistics...</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Admission Analytics -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <h5 class="text-primary mb-3">
+                    <i class="fas fa-chart-pie me-2"></i>Admission Analytics
+                    <small class="text-muted fs-6 fw-normal ms-2">Click any card to drill down &amp; export</small>
+                </h5>
+            </div>
+        </div>
+        <div class="row mb-4" id="analytics-container">
+            <div class="col-12 text-center py-5">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading admission analytics...</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card shadow">
+                    <div class="card-header bg-primary text-white py-3">
+                        <h6 class="m-0 fw-bold">
+                            <i class="fas fa-bolt me-2"></i>Quick Actions
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <a href="/user-management/create-user" class="btn btn-primary w-100 d-flex align-items-center justify-content-center">
+                                    <i class="fas fa-user-plus me-2"></i>Create User
+                                </a>
+                            </div>
+                            <div class="col-md-3">
+                                <a href="/user-management/dashboard" class="btn btn-info w-100 d-flex align-items-center justify-content-center">
+                                    <i class="fas fa-users me-2"></i>Manage Users
+                                </a>
+                            </div>
+                            <div class="col-md-3">
+                                <a href="/admin/institutes-list" class="btn btn-success w-100 d-flex align-items-center justify-content-center">
+                                    <i class="fas fa-university me-2"></i>Manage Institutes
+                                </a>
+                            </div>
+                            <div class="col-md-3">
+                                <a href="/admin/admission-management" class="btn btn-warning w-100 d-flex align-items-center justify-content-center">
+                                    <i class="fas fa-door-open me-2"></i>Admission Windows
+                                </a>
+                            </div>
+                            <div class="col-md-3">
+                                <a href="/admin/institute-seat-summary" class="btn btn-dark w-100 d-flex align-items-center justify-content-center">
+                                    <i class="fas fa-chair me-2"></i>Accepted Seats by Institute
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Activity -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card shadow">
+                    <div class="card-header bg-primary text-white py-3 d-flex justify-content-between align-items-center">
+                        <h6 class="m-0 fw-bold">
+                            <i class="fas fa-history me-2"></i>Recent Activity
+                        </h6>
+                        <span class="badge bg-light text-dark" id="activity-count">0</span>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0" id="recent-activity-table">
+                                <thead class="table-light">
+                                <tr>
+                                    <th width="15%">Time</th>
+                                    <th width="25%">User</th>
+                                    <th width="40%">Action</th>
+                                    <th width="20%">Status</th>
+                                </tr>
+                                </thead>
+                                <tbody id="activity-tbody">
+                                <tr>
+                                    <td colspan="4" class="text-center py-4">
+                                        <div class="spinner-border spinner-border-sm text-primary" role="status">
+                                            <span class="visually-hidden">Loading...</span>
+                                        </div>
+                                        <span class="ms-2 text-muted">Loading recent activity...</span>
+                                    </td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Drill-down modal for analytics cards -->
+    <div class="modal fade" id="analyticsDrilldownModal" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="drilldownModalTitle">Details</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <span class="text-muted" id="drilldownRowCount"></span>
+                        <button class="btn btn-success btn-sm" id="drilldownCsvBtn">
+                            <i class="fas fa-file-csv me-2"></i>Download Full CSV
+                        </button>
+                    </div>
+                    <div class="table-responsive" style="max-height: 60vh;">
+                        <table class="table table-sm table-hover">
+                            <thead class="table-light" style="position: sticky; top: 0;">
+                            <tr>
+                                <th>Application No.</th>
+                                <th>Applicant No.</th>
+                                <th>Name</th>
+                                <th>Phone</th>
+                                <th>Pool</th>
+                                <th>Route</th>
+                                <th>Status</th>
+                                <th>Institute</th>
+                                <th>Programme</th>
+                                <th>Shift</th>
+                            </tr>
+                            </thead>
+                            <tbody id="drilldownTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script th:src="@{/js/admin-admission-analytics.js}"></script>
+</th:block>
+</body>
+</html>

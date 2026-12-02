@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:replace="~{common/layout :: layout(~{::title}, ~{::#content})}">
+<head>
+    <title>Allot Applicant</title>
+</head>
+<body>
+<div id="content">
+    <link rel="stylesheet" th:href="@{/css/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/css/bootstrap-icons/bootstrap-icons.css}">
+
+    <header class="d-flex justify-content-between align-items-center pt-3 pb-3 mb-4 border-bottom">
+        <div>
+            <h1 class="h3 fw-bold text-primary mb-0">Allot This Applicant</h1>
+            <small class="text-muted">Choose a programme with a remaining seat. Only ACCEPTED seats count as occupied.</small>
+        </div>
+        <a href="/institute/unallotted-applicants" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i>Back to List
+        </a>
+    </header>
+
+    <div th:if="${errorMessage}" class="alert alert-danger" th:text="${errorMessage}"></div>
+
+    <input type="hidden" id="applicationId" th:value="${applicationId}">
+
+    <!-- Shift tabs, only if institute has more than one shift -->
+    <ul class="nav nav-pills mb-3" id="shiftTabs" th:if="${shifts != null and shifts.size() > 1}">
+        <li class="nav-item" th:each="s, iter : ${shifts}">
+            <button class="nav-link" th:classappend="${iter.first} ? 'active'" th:data-shift="${s}" th:text="${s}"></button>
+        </li>
+    </ul>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead>
+                    <tr>
+                        <th>Programme</th>
+                        <th>Shift</th>
+                        <th class="text-center">Total Seats</th>
+                        <th class="text-center">Occupied (ACCEPTED)</th>
+                        <th class="text-center">Remaining</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                    </thead>
+                    <tbody id="programmesTableBody">
+                    <tr><td colspan="6" class="text-center text-muted py-4">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm allot modal -->
+    <div class="modal fade" id="confirmAllotModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title">Confirm Allotment</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body">
+                    <p>Allot this applicant to <strong id="confirmProgrammeName"></strong>?</p>
+                    <p class="text-muted small mb-0">This creates a real seat allotment record. This action cannot be undone from this page — it will need to be corrected manually in the system if it's wrong.</p>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button class="btn btn-warning fw-bold" id="confirmAllotBtn">Yes, Allot This Applicant</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Fee structure / payment mode modal -->
+    <div class="modal fade" id="feeModal" tabindex="-1" data-bs-backdrop="static">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Seat Acceptance Fee</h5>
+                    <button type="button" class="btn-close" id="feeModalCloseBtn" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Applicant allotted to <strong id="feeProgrammeName"></strong> (<span id="feeInstituteName"></span>, <span id="feeShift"></span>).</p>
+                    <p class="fs-5 fw-bold" id="feeAmount">Acceptance fee: —</p>
+
+                    <!-- Slide Up is intentionally NOT offered here — manual allotment is a
+                         direct ACCEPT-only placement, no upgrade/slide-up path applies. -->
+                    <!-- Pay Online removed per admin decision — offline confirmation only. -->
+                    <div class="d-grid gap-2 mt-3">
+                        <button class="btn btn-success" id="payOfflineBtn"><i class="bi bi-cash-coin me-1"></i>Pay Offline</button>
+                        <!--
+                        <button class="btn btn-primary" id="payOnlineBtn"><i class="bi bi-credit-card me-1"></i>Pay Online</button>
+                        -->
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline-danger" id="cancelAllotmentBtn">
+                        <i class="bi bi-x-circle me-1"></i>Cancel This Allotment
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Offline double-confirmation modal -->
+    <div class="modal fade" id="offlineConfirmModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title text-danger">Confirm Offline Payment</h5></div>
+                <div class="modal-body">
+                    <p class="fw-bold">Has this applicant actually paid the seat acceptance fee in person / by other offline means?</p>
+                    <p class="text-muted small">This will immediately mark the allotment as ACCEPTED. Only confirm if payment has genuinely been received.</p>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline-secondary" id="offlineGoBackBtn">Cancel</button>
+                    <button class="btn btn-danger fw-bold" id="offlineFinalConfirmBtn">Yes, Payment Received — Mark ACCEPTED</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Success message modal -->
+    <div class="modal fade" id="successModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title text-success"><i class="bi bi-check-circle-fill me-1"></i>Done</h5></div>
+                <div class="modal-body" id="successModalBody"></div>
+                <div class="modal-footer">
+                    <a href="/institute/unallotted-applicants" class="btn btn-primary">Back to List</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+    <script th:src="@{/js/institute/manual-allotment.js}"></script>
+</div>
+</body>
+</html>
