@@ -25,7 +25,8 @@ import nic.meg.mcap.enums.StepPreset;
 import nic.meg.mcap.services.ScheduleStepTemplateService;
 
 @RestController
-@PreAuthorize("hasAnyRole('ADMIN','SUPERADMIN','CONTROLLER')")
+// Admin only. Controllers get read access on the two GET /templates endpoints below.
+@PreAuthorize("hasAnyRole('ADMIN','SUPERADMIN')")
 @RequestMapping("/step-template-data")
 @RequiredArgsConstructor
 public class ScheduleStepTemplateController {
@@ -34,6 +35,7 @@ public class ScheduleStepTemplateController {
 
 	// --- GET TEMPLATES ---
 	@GetMapping("/templates")
+	@PreAuthorize("hasAnyRole('ADMIN','SUPERADMIN','CONTROLLER')")
 	public ResponseEntity<List<ScheduleStepTemplateDTO>> getAllTemplates(
 			@RequestParam(required = false) String category) {
 		if (category != null && !category.trim().isEmpty()) {
@@ -43,6 +45,7 @@ public class ScheduleStepTemplateController {
 	}
 
 	@GetMapping("/templates/{templateId}")
+	@PreAuthorize("hasAnyRole('ADMIN','SUPERADMIN','CONTROLLER')")
 	public ResponseEntity<ScheduleStepTemplateDTO> getTemplateById(@PathVariable Long templateId) {
 		return ResponseEntity.ok(templateService.getTemplateById(templateId));
 	}

@@ -160,11 +160,17 @@ public class SecurityConfig {
                         // First-login password change page (institutes only)
                         .requestMatchers("/force-change-password").hasRole("INSTITUTE")
 
-                        .requestMatchers("/controller/admissions/**", "/roadmap", "/step-template-data/templates/**",
+                        .requestMatchers("/controller/admissions/**", "/roadmap",
                                 "/schedule-data/**", "/mis/**",
                                 // Programme / department approvals: Admin and Controller
                                 "/controller/approvals/**", "/programme-requests/admin/**",
                                 "/department-requests/controller/**")
+                        .hasAnyRole("ADMIN", "CONTROLLER")
+
+                        // Step templates: Controllers may only READ them (the schedule create/list/view
+                        // pages load them). Create/update/delete/auto-generate fall through to the
+                        // ADMIN-only "/step-template-data/**" rule below.
+                        .requestMatchers(HttpMethod.GET, "/step-template-data/templates/**")
                         .hasAnyRole("ADMIN", "CONTROLLER")
 
                         .requestMatchers(HttpMethod.POST, "/otp/**").permitAll()
@@ -179,7 +185,9 @@ public class SecurityConfig {
                         .hasAnyRole("INSTITUTE", "CONTROLLER")
 
                         .requestMatchers("/admin/dashboard", "/admin/institute-seat-summary",
-                                "/admin/institute-seat-summary/**", "/step-template-data/**")
+                                "/admin/institute-seat-summary/**", "/step-template-data/**",
+                                // Master Roadmap editor page (Admin only)
+                                "/schedule-management/step-templates")
                         .hasRole("ADMIN")
 
                         .requestMatchers("/institute-dashboard", "/institute-registration-fee/**",
@@ -202,8 +210,13 @@ public class SecurityConfig {
 
                         .requestMatchers("/applicant/**").hasRole("APPLICANT")
 
+                        // Schedule pages (create / list / view). The step-templates page is ADMIN-only
+                        // and is matched by the earlier ADMIN rule. The data APIs behind these pages
+                        // ("/schedule-data/**") were already limited to these two roles.
+                        .requestMatchers("/schedule-management/**").hasAnyRole("ADMIN", "CONTROLLER")
+
                         .requestMatchers("/menu", "/user-management/**", "/dashboard", "/admin/**", "/secure/**",
-                                "/role-management/**", "/schedule-management/**", "institute-departments/**",
+                                "/role-management/**", "institute-departments/**",
                                 "/programmes-offered/**", "/semesters/data/**", "/subject-assignments/data/**",
                                 "/programme-subjects/**", "/subject-data/**", "/seat-matrix/**", "/admission-window/**",
                                 "/admission-criterion/data/**", "/programmes-offered/data/**",
