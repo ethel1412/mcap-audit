@@ -1,4 +1,3 @@
-
 package nic.meg.mcap.controllers;
 
 import java.io.IOException;
@@ -14,6 +13,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -116,17 +116,28 @@ public class UserDataController {
 		return ResponseEntity.ok(response);
 	}
 
-	// Get User (All details) By User Code
+	// Get User (All details) By User Code.
+	// Used by the admin user list AND by every user's own profile page, so any logged-in user may call
+	// it - but the user code comes from the client, so a non-admin may only read their OWN record.
 	@PostMapping("/get-user-by-usercode")
+	@PreAuthorize("isAuthenticated()")
 	public ResponseEntity<UserResponseByCode> getUserByUserCode(
-	        @Valid @RequestBody UserCodeRequest request)
+	        @Valid @RequestBody UserCodeRequest request, Authentication authentication)
 	        throws IOException {
 
-	    UserResponseByCode user =
-	            userService.getUserByUserCode(
-	                    UUID.fromString(request.user_code()));
+	    UUID requestedCode = UUID.fromString(request.user_code());
 
-	    return ResponseEntity.ok(user);
+	    boolean isAdmin = authentication.getAuthorities().stream()
+	            .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+
+	    if (!isAdmin) {
+	        UserResponseByCode self = userService.getUserByUsername();
+	        if (self.getUserCode() == null || !self.getUserCode().equals(requestedCode)) {
+	            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+	        }
+	    }
+
+	    return ResponseEntity.ok(userService.getUserByUserCode(requestedCode));
 	}
 
 	// Get User By Username

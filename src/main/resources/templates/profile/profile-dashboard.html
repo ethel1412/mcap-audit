@@ -29,7 +29,7 @@
           <span>View Profile</span>
         </a>
 
-        <a th:href="@{/user-management/update-profile}" class="profile-action-card profile-action-update" title="Update Profile">
+        <a th:href="@{/user-management/update-profile}" sec:authorize="hasRole('ADMIN')" class="profile-action-card profile-action-update" title="Update Profile">
           <span class="profile-action-icon"><i class="fas fa-user-edit"></i></span>
           <span>Update Profile</span>
         </a>

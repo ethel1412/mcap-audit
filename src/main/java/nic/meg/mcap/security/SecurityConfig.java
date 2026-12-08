@@ -138,16 +138,34 @@ public class SecurityConfig {
                         .securityContextRepository(httpSessionSecurityContextRepository()))
 
                 .authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.TRACE, "/**").denyAll()
-                        .requestMatchers("/", "/master/**", "/user-management/**", "/institute-form", "/submit",
-                                "/districts", "/blocks", "/login", "/applicants/**", "/register",
+                        // PUBLIC (no login). Keep this list to pre-login pages and static assets only.
+                        // Spring Security uses the FIRST matching rule, so anything listed here wins over
+                        // every role rule below it. Never add a broad prefix such as "/api/**" or
+                        // "/user-management/**" here.
+                        .requestMatchers("/", "/master/**", "/institute-form", "/submit",
+                                "/districts", "/blocks", "/login", "/register",
                                 "/applicant-registration", "/error", "/error/**", "/static/**", "/resources/**",
                                 "/.*\\.png", "/.*\\.svg", "/.*\\.css", "/.*\\.js", "/.*\\.min.js", "/.*\\.ico",
                                 "/webfonts/**", "/css/**", "/js/**", "/assets/**", "/images/**", "/webjars/**",
-                                "/api/**", "/data/**", "/stream-data/**", "/institute/status", "/change-password-form",
+                                // duplicate-check calls made by the public institute registration form
+                                "/api/validate/**",
+                                "/institute/status", "/change-password-form",
                                 "/admission-guidelines", "/contact-us", "/about", "/notifications",
                                 "/participating-institutes", "/create-order", "/reset-password",
                                 "/applicants/payment/payment-status", "/about", "/faq",
                                 "/spot-admission-announcements", "/notices/**")
+                        .permitAll()
+
+                        // Applicant pre-login pages. Everything else under "/applicants/**" requires
+                        // the APPLICANT role (see the rules further down).
+                        .requestMatchers(HttpMethod.GET, "/applicants/login", "/applicants/register")
+                        .permitAll()
+                        // register submits the form; select-admission stores the chosen window in the
+                        // session from the public home page and redirects to registration
+                        .requestMatchers(HttpMethod.POST, "/applicants/register", "/applicants/select-admission")
+                        .permitAll()
+                        // browser is redirected back here by the payment gateway
+                        .requestMatchers(HttpMethod.GET, "/applicants/payment/payment-callback")
                         .permitAll()
 
                         .requestMatchers(HttpMethod.POST, "/applicants/payment/webhook").permitAll()
@@ -159,6 +177,38 @@ public class SecurityConfig {
 
                         // First-login password change page (institutes only)
                         .requestMatchers("/force-change-password").hasRole("INSTITUTE")
+
+                        // ---------------- User management ----------------
+                        // Self-service: any logged-in user may open their own profile pages. The data call
+                        // behind them (get-user-by-usercode) additionally verifies in the controller that
+                        // a non-admin only reads their OWN record.
+                        .requestMatchers(HttpMethod.GET, "/user-management/profile-dashboard",
+                                "/user-management/user-profile", "/user-management/change-password")
+                        .authenticated()
+                        .requestMatchers(HttpMethod.POST, "/user-management/data/get-user-by-usercode")
+                        .authenticated()
+                        // Everything else (create / list / update / lock users, login activities,
+                        // update-profile) is administration.
+                        .requestMatchers("/user-management/**").hasRole("ADMIN")
+
+                        // ---------------- JSON APIs under /api ----------------
+                        .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "CONTROLLER")
+                        .requestMatchers("/api/applicants/**").hasRole("APPLICANT")
+                        .requestMatchers(HttpMethod.GET, "/api/combinations/for-applicant/**").authenticated()
+                        .requestMatchers("/api/combinations/**").hasRole("INSTITUTE")
+                        .requestMatchers("/api/data/eligibility/**").hasAnyRole("ADMIN", "CONTROLLER")
+                        // schedule notification badge in the shared layout (not user specific)
+                        .requestMatchers("/api/notifications/**").authenticated()
+                        // "/api/institute/**" and "/api/admission-window/**" are INSTITUTE, see below
+                        .requestMatchers("/stream-data/**").hasAnyRole("ADMIN", "INSTITUTE", "APPLICANT")
+
+                        // ---------------- Applicant area ----------------
+                        // Institutes review applicants' uploaded documents. The controller also checks that
+                        // the caller is the owner or an institute.
+                        .requestMatchers(HttpMethod.GET, "/applicants/documents/*")
+                        .hasAnyRole("APPLICANT", "INSTITUTE")
+                        // Pre-login applicant pages are public (rules near the top); the rest is applicant-only.
+                        .requestMatchers("/applicants/**").hasRole("APPLICANT")
 
                         .requestMatchers("/controller/admissions/**", "/roadmap",
                                 "/schedule-data/**", "/mis/**",
@@ -177,7 +227,7 @@ public class SecurityConfig {
 
                         .requestMatchers("/profile/**").authenticated()
 
-                        .requestMatchers(HttpMethod.POST, "/user-management/data/**", "/role-data/**", "/submit")
+                        .requestMatchers(HttpMethod.POST, "/role-data/**")
                         .hasRole("ADMIN")
 
                         .requestMatchers("/programme-requests/**", "/department-requests/**", "/admission-window/**",
@@ -193,7 +243,7 @@ public class SecurityConfig {
                         .requestMatchers("/institute-dashboard", "/institute-registration-fee/**",
                                 "/seat-reservations/page/**", "/seat-reservations/**", "/api/admission-window/**",
                                 "/manage-programmes-data/**", "/institute-pages/**", "/institute/programmes/**",
-                                "/api/institute/**", "/institute/**", "/stream-data/**", "/programme-data/**",
+                                "/api/institute/**", "/institute/**", "/programme-data/**",
                                 "/institute-departments/**", "/programmes-offered/**", "/institute/status",
                                 "/institute/correction/**", "/institute/view-applications",
                                 "/institute-notifications/**", "/institute/profile", "/institute/profile/update",
@@ -215,7 +265,7 @@ public class SecurityConfig {
                         // ("/schedule-data/**") were already limited to these two roles.
                         .requestMatchers("/schedule-management/**").hasAnyRole("ADMIN", "CONTROLLER")
 
-                        .requestMatchers("/menu", "/user-management/**", "/dashboard", "/admin/**", "/secure/**",
+                        .requestMatchers("/menu", "/dashboard", "/admin/**", "/secure/**",
                                 "/role-management/**", "institute-departments/**",
                                 "/programmes-offered/**", "/semesters/data/**", "/subject-assignments/data/**",
                                 "/programme-subjects/**", "/subject-data/**", "/seat-matrix/**", "/admission-window/**",

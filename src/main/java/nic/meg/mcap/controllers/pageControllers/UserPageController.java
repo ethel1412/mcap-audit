@@ -1,4 +1,3 @@
-
 package nic.meg.mcap.controllers.pageControllers;
 
 import java.security.Principal;
@@ -91,12 +90,14 @@ public class UserPageController {
 	}
 
 	@GetMapping("/profile-dashboard")
+	@PreAuthorize("isAuthenticated()") // self-service: overrides the admin-only class default
 	public String profileDashboard(Model model) {
 		model.addAttribute("activePage", "Profile Dashboard"); // matches DB menu_name for highlight
 		return "profile/profile-dashboard"; // folder and file under templates/
 	}
 
 	@GetMapping("/user-profile")
+	@PreAuthorize("isAuthenticated()") // self-service: overrides the admin-only class default
 	public String userProfilePage(Model model) {
 		UserResponseByCode currentUser = userService.getUserByUsername();
 		model.addAttribute("userCode", currentUser.getUserCode());
@@ -111,6 +112,7 @@ public class UserPageController {
 	}
 
 	@GetMapping("/change-password")
+	@PreAuthorize("isAuthenticated()") // self-service: overrides the admin-only class default
 	public String changePassword(Model model) {
 		model.addAttribute("activePage", "Profile Dashboard");
 		return "profile/change-password";

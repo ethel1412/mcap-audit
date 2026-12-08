@@ -38,7 +38,7 @@
             <div id="accountStatus" class="mt-2"></div>
 
             <div class="d-flex justify-content-end gap-3 mt-4">
-              <a th:href="@{/user-management/update-profile}" class="btn btn-outline-warning px-4">
+              <a th:href="@{/user-management/update-profile}" sec:authorize="hasRole('ADMIN')" class="btn btn-outline-warning px-4">
                 <i class="fas fa-user-edit me-2"></i> Update Profile
               </a>
               <a th:href="@{/user-management/change-password}" class="btn btn-outline-danger px-4">
