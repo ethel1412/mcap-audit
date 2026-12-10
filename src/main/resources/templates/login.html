@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
@@ -115,7 +116,6 @@
                     <div id="login-error" class="alert alert-danger d-none" role="alert"></div>
                     <div id="login-success" class="alert alert-success d-none" role="alert"></div>
 
-                    <!-- action aligned to /login/process to match CustomAuthenticationFilter.setFilterProcessesUrl("/login/process") -->
                     <form id="login-form"
                           name="login-form"
                           th:action="@{/login/process}"
@@ -148,7 +148,6 @@
                         <div class="row mb-3 align-items-center">
                             <label for="password" class="col-sm-4 col-form-label fw-bold">Password</label>
                             <div class="col-sm-8">
-                                <!-- autocomplete="current-password" fixes browser accessibility warning -->
                                 <input type="password" class="form-control" id="password" name="password"
                                        placeholder="Enter password" maxlength="250"
                                        autocomplete="current-password" required>
@@ -305,7 +304,9 @@
                 <ul class="footer-contact list-unstyled">
                     <li class="text-white-50"><i class="fas fa-map-marker-alt"></i> State Higher Education Council, Meghalaya</li>
                     <li class="text-white-50"><i class="fas fa-phone-alt"></i> +91 7085396077</li>
-                    <li class="text-white-50"><i class="fas fa-envelope"></i> mcap.shec@gmail.com</li>
+                    <li class="text-white-50">
+                        <i class="fas fa-envelope"></i> mcap[dot]shec[at]gmail[dot]com
+                    </li>
                 </ul>
             </div>
         </div>
