@@ -5,6 +5,9 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.servlet.ServletContextInitializer;
+import org.springframework.boot.web.servlet.server.CookieSameSiteSupplier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
@@ -28,6 +31,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.thymeleaf.extras.springsecurity6.dialect.SpringSecurityDialect;
 
+import jakarta.servlet.SessionCookieConfig;
 import jakarta.servlet.http.HttpServletResponse;
 import nic.meg.mcap.config.CustomAuthenticationProvider;
 import nic.meg.mcap.config.CustomAuthenticationSuccessHandler;
@@ -69,6 +73,39 @@ public class SecurityConfig {
     @Bean
     SecurityContextRepository httpSessionSecurityContextRepository() {
         return new HttpSessionSecurityContextRepository();
+    }
+
+    /*
+     * Finding #8:
+     * Configure the JSESSIONID cookie with SameSite=Strict.
+     */
+    @Bean
+    CookieSameSiteSupplier sessionCookieSameSiteSupplier() {
+        return CookieSameSiteSupplier.ofStrict()
+                .whenHasName("JSESSIONID");
+    }
+
+    /*
+     * Finding #8:
+     * Configure session cookie security attributes.
+     *
+     * Secure is controlled through:
+     * MCAP_SESSION_COOKIE_SECURE=true (production HTTPS)
+     *
+     * Keep it false for local HTTP development.
+     */
+    @Bean
+    ServletContextInitializer sessionCookieConfigInitializer(
+            @Value("${mcap.session-cookie.secure:false}") boolean secure) {
+
+        return servletContext -> {
+            SessionCookieConfig cookieConfig =
+                    servletContext.getSessionCookieConfig();
+
+            cookieConfig.setHttpOnly(true);
+            cookieConfig.setSecure(secure);
+            cookieConfig.setPath("/");
+        };
     }
 
     @Bean
