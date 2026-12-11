@@ -18,15 +18,21 @@ import org.springframework.security.config.annotation.authentication.configurati
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.session.SessionRegistry;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.authentication.session.CompositeSessionAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.ConcurrentSessionControlAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.RegisterSessionAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.security.web.header.writers.XXssProtectionHeaderWriter;
+import org.springframework.security.web.session.HttpSessionEventPublisher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.thymeleaf.extras.springsecurity6.dialect.SpringSecurityDialect;
@@ -59,7 +65,8 @@ public class SecurityConfig {
             NoCacheFilter noCacheFilter) {
 
         this.customAuthProvider = customAuthProvider;
-        this.customAuthenticationSuccessHandler = customAuthenticationSuccessHandler;
+        this.customAuthenticationSuccessHandler =
+                customAuthenticationSuccessHandler;
         this.rateLimitFilter = rateLimitFilter;
         this.authenticationConfiguration = authenticationConfiguration;
         this.noCacheFilter = noCacheFilter;
@@ -108,18 +115,76 @@ public class SecurityConfig {
         };
     }
 
+    /*
+     * Finding #11:
+     * Track sessions by username rather than User object identity.
+     * This ensures separately loaded User entities are treated as
+     * the same account.
+     */
+    @Bean
+    SessionRegistry sessionRegistry() {
+        return new UsernameSessionRegistry();
+    }
+
+    /*
+     * Finding #11:
+     * Allow a new login and expire the previous session.
+     *
+     * Strategy order:
+     * 1. Check and expire an existing session for this username.
+     * 2. Register the newly authenticated session.
+     */
+    @Bean
+    SessionAuthenticationStrategy sessionAuthenticationStrategy(
+            SessionRegistry sessionRegistry) {
+
+        ConcurrentSessionControlAuthenticationStrategy concurrentStrategy =
+                new ConcurrentSessionControlAuthenticationStrategy(
+                        sessionRegistry);
+
+        concurrentStrategy.setMaximumSessions(1);
+        concurrentStrategy.setExceptionIfMaximumExceeded(false);
+
+        return new CompositeSessionAuthenticationStrategy(List.of(
+                concurrentStrategy,
+                new RegisterSessionAuthenticationStrategy(sessionRegistry)
+        ));
+    }
+
+    /*
+     * Finding #11:
+     * Notify Spring Security when an HTTP session is destroyed.
+     */
+    @Bean
+    HttpSessionEventPublisher httpSessionEventPublisher() {
+        return new HttpSessionEventPublisher();
+    }
+
     @Bean
     CaptchaValidationFilter captchaValidationFilter() {
         return new CaptchaValidationFilter();
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            SessionAuthenticationStrategy sessionAuthenticationStrategy)
+            throws Exception {
 
-        CustomAuthenticationFilter customFilter = new CustomAuthenticationFilter();
+        CustomAuthenticationFilter customFilter =
+                new CustomAuthenticationFilter();
 
         customFilter.setAuthenticationManager(getAuthenticationManager());
         customFilter.setFilterProcessesUrl("/login/process");
+
+        /*
+         * Finding #11:
+         * Apply the shared concurrent-session strategy to the custom
+         * username/password authentication filter.
+         */
+        customFilter.setSessionAuthenticationStrategy(
+                sessionAuthenticationStrategy);
+
         customFilter.setAuthenticationSuccessHandler(
                 customAuthenticationSuccessHandler);
 
@@ -140,7 +205,9 @@ public class SecurityConfig {
                         return;
                     }
 
-                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    response.setStatus(
+                            HttpServletResponse.SC_UNAUTHORIZED);
+
                     response.getWriter().write("""
                             {
                               "status":"LOGIN_FAILED",
@@ -154,7 +221,8 @@ public class SecurityConfig {
                         "/otp/**",
                         "/captcha/get-captcha"))
 
-                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .cors(cors -> cors.configurationSource(
+                        corsConfigurationSource()))
 
                 .addFilterBefore(
                         noCacheFilter,
@@ -184,7 +252,8 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
 
-                        .requestMatchers(HttpMethod.TRACE, "/**").denyAll()
+                        .requestMatchers(HttpMethod.TRACE, "/**")
+                        .denyAll()
 
                         .requestMatchers(
                                 "/",
@@ -424,6 +493,7 @@ public class SecurityConfig {
 
                             if (uri.equals("/change-password-form")
                                     || isProtectedPath(uri)) {
+
                                 response.sendRedirect(
                                         request.getContextPath() + "/login");
                             } else {
@@ -462,7 +532,8 @@ public class SecurityConfig {
                             }
                         })
 
-                        .successHandler(customAuthenticationSuccessHandler))
+                        .successHandler(
+                                customAuthenticationSuccessHandler))
 
                 .logout(logout -> logout
                         .logoutUrl("/logout")
@@ -472,10 +543,13 @@ public class SecurityConfig {
                         .logoutSuccessUrl("/"))
 
                 .sessionManagement(sess -> sess
-                        .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
+                        .sessionCreationPolicy(
+                                SessionCreationPolicy.IF_REQUIRED)
                         .invalidSessionUrl("/")
                         .sessionFixation(session -> session.changeSessionId())
                         .maximumSessions(1)
+                        .maxSessionsPreventsLogin(false)
+                        .sessionRegistry(sessionRegistry())
                         .expiredUrl("/login?expired"))
 
                 .headers(headers -> headers

@@ -1,3 +1,4 @@
+
 package nic.meg.mcap.security;
 
 import java.io.IOException;
@@ -12,31 +13,46 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-public class CustomAuthenticationFilter extends UsernamePasswordAuthenticationFilter {
+public class CustomAuthenticationFilter
+        extends UsernamePasswordAuthenticationFilter {
 
-	@Override
-	public Authentication attemptAuthentication(HttpServletRequest request, HttpServletResponse response) {
+    @Override
+    public Authentication attemptAuthentication(
+            HttpServletRequest request,
+            HttpServletResponse response) {
 
-		String username = request.getParameter("username");
-		String password = request.getParameter("password");
-		String dob = request.getParameter("dob");
-		CustomAuthenticationToken authRequest = new CustomAuthenticationToken(username, password, dob);
+        String username = request.getParameter("username");
+        String password = request.getParameter("password");
+        String dob = request.getParameter("dob");
 
-		return this.getAuthenticationManager().authenticate(authRequest);
-	}
+        CustomAuthenticationToken authRequest =
+                new CustomAuthenticationToken(username, password, dob);
 
-	@Override
-	protected void successfulAuthentication(HttpServletRequest request, HttpServletResponse response, FilterChain chain,
-			Authentication authResult) throws IOException, ServletException {
+        return getAuthenticationManager().authenticate(authRequest);
+    }
 
-		request.changeSessionId();
+    @Override
+    protected void successfulAuthentication(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain chain,
+            Authentication authResult)
+            throws IOException, ServletException {
 
-		SecurityContextHolder.getContext().setAuthentication(authResult);
+        request.changeSessionId();
 
-		HttpSessionSecurityContextRepository repo = new HttpSessionSecurityContextRepository();
+        SecurityContextHolder.clearContext();
 
-		repo.saveContext(SecurityContextHolder.getContext(), request, response);
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(authResult);
+        SecurityContextHolder.setContext(context);
 
-		super.successfulAuthentication(request, response, chain, authResult);
-	}
+        HttpSessionSecurityContextRepository repository =
+                new HttpSessionSecurityContextRepository();
+
+        repository.saveContext(context, request, response);
+
+        super.successfulAuthentication(
+                request, response, chain, authResult);
+    }
 }
