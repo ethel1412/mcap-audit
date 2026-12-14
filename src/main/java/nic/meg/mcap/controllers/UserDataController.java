@@ -1,6 +1,8 @@
+
 package nic.meg.mcap.controllers;
 
 import java.io.IOException;
+import java.security.GeneralSecurityException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,8 +27,6 @@ import org.springframework.web.bind.annotation.RestController;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Valid;
 import jakarta.validation.Validation;
@@ -47,50 +47,47 @@ import nic.meg.mcap.utils.RSAUtil;
 @RestController
 @PreAuthorize("hasAnyRole('ADMIN','SUPERADMIN')")
 @RequestMapping("/user-management/data")
-
 public class UserDataController {
 
-	@Autowired
-	private UserService userService;
-	
-	@Autowired
-	private RSAUtil rsaUtil;
+    @Autowired
+    private UserService userService;
 
-	@JsonIgnoreProperties(ignoreUnknown = false)
-	public record UserCodeRequest(
+    @Autowired
+    private RSAUtil rsaUtil;
 
-	        @NotBlank(message = "User code is required")
+    @JsonIgnoreProperties(ignoreUnknown = false)
+    public record UserCodeRequest(
 
-	        @Pattern(
-	                regexp =
-	                "^[0-9a-fA-F\\-]{36}$",
-	                message = "Invalid UUID format"
-	        )
-	        String user_code
+            @NotBlank(message = "User code is required")
+            @Pattern(
+                    regexp = "^[0-9a-fA-F\\-]{36}$",
+                    message = "Invalid UUID format"
+            )
+            String user_code
 
-	) {
-	}
-
-@PostMapping("/create-user")
-@ResponseBody
-public ResponseEntity<?> createUser(@Valid @RequestBody UserDTO userDTO) {
-
-    Validator validator =
-            Validation.buildDefaultValidatorFactory().getValidator();
-
-    Set<ConstraintViolation<UserDTO>> violations =
-            validator.validate(userDTO);
-
-    if (!violations.isEmpty()) {
-        List<String> errors = violations.stream()
-                .map(ConstraintViolation::getMessage)
-                .collect(Collectors.toList());
-
-        return ResponseEntity.badRequest()
-                .body(Map.of("errors", errors));
+    ) {
     }
 
-    try {
+    // Create User
+    @PostMapping("/create-user")
+    @ResponseBody
+    public ResponseEntity<?> createUser(@Valid @RequestBody UserDTO userDTO) {
+
+        Validator validator =
+                Validation.buildDefaultValidatorFactory().getValidator();
+
+        Set<ConstraintViolation<UserDTO>> violations =
+                validator.validate(userDTO);
+
+        if (!violations.isEmpty()) {
+
+            List<String> errors = violations.stream()
+                    .map(ConstraintViolation::getMessage)
+                    .collect(Collectors.toList());
+
+            return ResponseEntity.badRequest()
+                    .body(Map.of("errors", errors));
+        }
 
         if (userDTO.getPassword() == null
                 || userDTO.getPassword().isBlank()) {
@@ -103,136 +100,207 @@ public ResponseEntity<?> createUser(@Valid @RequestBody UserDTO userDTO) {
         }
 
         // Decrypt the RSA-encrypted password.
-        String decryptedPassword =
-                rsaUtil.decrypt(userDTO.getPassword());
+        final String decryptedPassword;
 
-        // Pass plaintext to UserService.
-        // UserServiceImpl will validate and BCrypt-hash it.
-        userDTO.setPassword(decryptedPassword);
+        try {
 
-        User created = userService.createUser(userDTO);
+            decryptedPassword =
+                    rsaUtil.decrypt(userDTO.getPassword());
 
-        if (created == null) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        } catch (GeneralSecurityException | IllegalArgumentException e) {
+
+            return ResponseEntity.badRequest()
                     .body(Map.of(
                             "errors",
-                            List.of("User could not be created.")
+                            List.of("Invalid password encryption data.")
                     ));
         }
 
-        return ResponseEntity.ok(Map.of(
-                "message",
-                "User created successfully."
-        ));
+        if (decryptedPassword == null || decryptedPassword.isBlank()) {
 
-    } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of(
+                            "errors",
+                            List.of("Password is required.")
+                    ));
+        }
 
-        return ResponseEntity.badRequest()
-                .body(Map.of(
-                        "errors",
-                        List.of("Invalid password encryption data.")
-                ));
+        // UserServiceImpl validates password complexity
+        // and performs BCrypt hashing.
+        userDTO.setPassword(decryptedPassword);
 
-    } catch (Exception e) {
+        try {
 
-        return ResponseEntity.badRequest()
-                .body(Map.of(
-                        "errors",
-                        List.of("Unable to process the password.")
-                ));
+            User created = userService.createUser(userDTO);
+
+            if (created == null) {
+
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body(Map.of(
+                                "errors",
+                                List.of("User could not be created.")
+                        ));
+            }
+
+            return ResponseEntity.ok(Map.of(
+                    "message",
+                    "User created successfully."
+            ));
+
+        } catch (IllegalArgumentException e) {
+
+            // Business validation errors, such as password complexity
+            // or an invalid role.
+            return ResponseEntity.badRequest()
+                    .body(Map.of(
+                            "errors",
+                            List.of(e.getMessage() != null
+                                    ? e.getMessage()
+                                    : "Invalid user details.")
+                    ));
+
+        } catch (Exception e) {
+
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of(
+                            "errors",
+                            List.of("Unable to create user. Please try again.")
+                    ));
+        }
     }
-}
 
-	@GetMapping("/get-users")
-	public ResponseEntity<PagedResponse<UserResponse>> getListUsers(
-			@RequestParam(name = "page", defaultValue = "0") int page,
-			@RequestParam(name = "size", defaultValue = "10") int size) {
+    // Get List of Users
+    @GetMapping("/get-users")
+    public ResponseEntity<PagedResponse<UserResponse>> getListUsers(
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "10") int size) {
 
-		Page<UserResponse> usersPage = userService.getListUsers(PageRequest.of(page, size));
+        Page<UserResponse> usersPage =
+                userService.getListUsers(PageRequest.of(page, size));
 
-		PagedResponse<UserResponse> response = new PagedResponse<>(usersPage.getContent(), // goes to 'data'
-				usersPage.getNumber(), usersPage.getSize(), usersPage.getTotalElements(), usersPage.getTotalPages(),
-				usersPage.isLast());
+        PagedResponse<UserResponse> response =
+                new PagedResponse<>(
+                        usersPage.getContent(),
+                        usersPage.getNumber(),
+                        usersPage.getSize(),
+                        usersPage.getTotalElements(),
+                        usersPage.getTotalPages(),
+                        usersPage.isLast()
+                );
 
-		return ResponseEntity.ok(response);
-	}
+        return ResponseEntity.ok(response);
+    }
 
-	@GetMapping("/get-login-activities")
-	public ResponseEntity<PagedResponse<UserActivitiesResponse>> getListUserActivities(
-			@RequestParam(name = "page", defaultValue = "0") int page,
-			@RequestParam(name = "size", defaultValue = "10") int size) {
+    // Get Login Activities
+    @GetMapping("/get-login-activities")
+    public ResponseEntity<PagedResponse<UserActivitiesResponse>> getListUserActivities(
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "10") int size) {
 
-		Page<UserActivitiesResponse> userActivities = userService.getListUsersActivities(PageRequest.of(page, size));
+        Page<UserActivitiesResponse> userActivities =
+                userService.getListUsersActivities(PageRequest.of(page, size));
 
-		PagedResponse<UserActivitiesResponse> response = new PagedResponse<>(userActivities.getContent(),
-				userActivities.getNumber(), userActivities.getSize(), userActivities.getTotalElements(),
-				userActivities.getTotalPages(), userActivities.isLast());
+        PagedResponse<UserActivitiesResponse> response =
+                new PagedResponse<>(
+                        userActivities.getContent(),
+                        userActivities.getNumber(),
+                        userActivities.getSize(),
+                        userActivities.getTotalElements(),
+                        userActivities.getTotalPages(),
+                        userActivities.isLast()
+                );
 
-		return ResponseEntity.ok(response);
-	}
+        return ResponseEntity.ok(response);
+    }
 
-	// Get User (All details) By User Code.
-	// Used by the admin user list AND by every user's own profile page, so any logged-in user may call
-	// it - but the user code comes from the client, so a non-admin may only read their OWN record.
-	@PostMapping("/get-user-by-usercode")
-	@PreAuthorize("isAuthenticated()")
-	public ResponseEntity<UserResponseByCode> getUserByUserCode(
-	        @Valid @RequestBody UserCodeRequest request, Authentication authentication)
-	        throws IOException {
+    // Get User (All details) By User Code.
+    // Used by the admin user list and individual profile pages.
+    // Non-admin users may only read their own record.
+    @PostMapping("/get-user-by-usercode")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<UserResponseByCode> getUserByUserCode(
+            @Valid @RequestBody UserCodeRequest request,
+            Authentication authentication) throws IOException {
 
-	    UUID requestedCode = UUID.fromString(request.user_code());
+        UUID requestedCode = UUID.fromString(request.user_code());
 
-	    boolean isAdmin = authentication.getAuthorities().stream()
-	            .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
 
-	    if (!isAdmin) {
-	        UserResponseByCode self = userService.getUserByUsername();
-	        if (self.getUserCode() == null || !self.getUserCode().equals(requestedCode)) {
-	            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-	        }
-	    }
+        if (!isAdmin) {
 
-	    return ResponseEntity.ok(userService.getUserByUserCode(requestedCode));
-	}
+            UserResponseByCode self =
+                    userService.getUserByUsername();
 
-	// Get User By Username
-	@PostMapping("/get-user-by-username")
+            if (self.getUserCode() == null
+                    || !self.getUserCode().equals(requestedCode)) {
 
-	public @ResponseBody ResponseEntity<String> getUserByUsername() throws IOException {
-		UserResponseByCode user = userService.getUserByUsername();
-		return ResponseEntity.status(HttpStatus.OK).body("/*" + new ObjectMapper().writeValueAsString(user) + "*/");
-	}
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+            }
+        }
 
-	// Update Role
-	@PostMapping("/update-user")
+        return ResponseEntity.ok(
+                userService.getUserByUserCode(requestedCode)
+        );
+    }
 
-	public ResponseEntity<String> UpdateUser(@RequestBody UserUpdateDTO userUpdate) {
+    // Get User By Username
+    @PostMapping("/get-user-by-username")
+    public @ResponseBody ResponseEntity<String> getUserByUsername()
+            throws IOException {
 
-		if (userService.updateUser(userUpdate) != null)
-			return ResponseEntity.status(HttpStatus.OK).body("Updated Succesfully!");
-		else
-			return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Failed to update");
-	}
+        UserResponseByCode user =
+                userService.getUserByUsername();
 
-	@PostMapping("/change-password")
-	public ResponseEntity<String> changePassword(@Valid @RequestBody ChangePasswordRequestDTO passwordChange) {
+        return ResponseEntity.status(HttpStatus.OK)
+                .body("/*" + new ObjectMapper().writeValueAsString(user) + "*/");
+    }
 
-		boolean updated = userService.changePassword(passwordChange);
+    // Update Role
+    @PostMapping("/update-user")
+    public ResponseEntity<String> UpdateUser(
+            @RequestBody UserUpdateDTO userUpdate) {
 
-		if (updated) {
-			return ResponseEntity.ok("Password updated successfully");
-		} else {
-			return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid current password or request");
-		}
-	}
+        if (userService.updateUser(userUpdate) != null) {
+            return ResponseEntity.status(HttpStatus.OK)
+                    .body("Updated Succesfully!");
+        } else {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body("Failed to update");
+        }
+    }
 
-	// lock-unlock users
-	@PostMapping("/lock-unlock-user")
-	public ResponseEntity<String> lockUnlockUser(@RequestBody Map<String, Object> req) {
-		UUID userCode = UUID.fromString((String) req.get("userCode"));
-		boolean unlock = (Boolean) req.get("lock"); // match key name from frontend
-		userService.lockUnlockUser(userCode, unlock);
-		return ResponseEntity.ok("User has been " + (unlock ? "unlocked" : "locked") + " successfully.");
-	}
+    // Change Password
+    @PostMapping("/change-password")
+    public ResponseEntity<String> changePassword(
+            @Valid @RequestBody ChangePasswordRequestDTO passwordChange) {
 
+        boolean updated = userService.changePassword(passwordChange);
+
+        if (updated) {
+            return ResponseEntity.ok("Password updated successfully");
+        } else {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body("Invalid current password or request");
+        }
+    }
+
+    // Lock / Unlock Users
+    @PostMapping("/lock-unlock-user")
+    public ResponseEntity<String> lockUnlockUser(
+            @RequestBody Map<String, Object> req) {
+
+        UUID userCode =
+                UUID.fromString((String) req.get("userCode"));
+
+        boolean unlock = (Boolean) req.get("lock");
+
+        userService.lockUnlockUser(userCode, unlock);
+
+        return ResponseEntity.ok(
+                "User has been "
+                        + (unlock ? "unlocked" : "locked")
+                        + " successfully."
+        );
+    }
 }
