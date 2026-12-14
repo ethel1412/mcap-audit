@@ -346,7 +346,6 @@ public class ForgotPasswordController {
 
         user.setPassword(passwordEncoder.encode(newPassword));
         user.setPasswordChangeRequired(false);
-        user.setTempPlaintextPassword(null);
 
         userRepository.save(user);
 

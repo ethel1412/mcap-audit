@@ -91,9 +91,126 @@ function showRejectionModal(instituteId, instituteName, statusToSet) {
 }
 
 
+
+function showInstituteCredentials(username, password) {
+    let modalEl = document.getElementById('instituteCredentialsModal');
+
+    if (!modalEl) {
+        modalEl = document.createElement('div');
+        modalEl.id = 'instituteCredentialsModal';
+        modalEl.className = 'modal fade';
+        modalEl.tabIndex = -1;
+        modalEl.setAttribute('aria-hidden', 'true');
+
+        modalEl.innerHTML = `
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header bg-success text-white">
+                        <h5 class="modal-title">
+                            Institute Approved - Initial Credentials
+                        </h5>
+                        <button type="button"
+                                class="btn-close btn-close-white"
+                                data-bs-dismiss="modal"
+                                aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="alert alert-warning">
+                            This temporary password is displayed only once.
+                            Copy it and communicate it securely to the institute.
+                        </div>
+
+                        <label class="form-label fw-bold">Username</label>
+                        <div class="input-group mb-3">
+                            <input id="credentialUsername"
+                                   class="form-control"
+                                   readonly>
+                            <button class="btn btn-outline-secondary"
+                                    type="button"
+                                    id="copyCredentialUsername">
+                                Copy
+                            </button>
+                        </div>
+
+                        <label class="form-label fw-bold">Temporary Password</label>
+                        <div class="input-group">
+                            <input id="credentialPassword"
+                                   type="password"
+                                   class="form-control"
+                                   readonly>
+                            <button class="btn btn-outline-secondary"
+                                    type="button"
+                                    id="toggleCredentialPassword">
+                                Show
+                            </button>
+                            <button class="btn btn-primary"
+                                    type="button"
+                                    id="copyCredentialPassword">
+                                Copy
+                            </button>
+                        </div>
+
+                        <p class="text-danger small mt-3 mb-0">
+                            The institute must change this password after its first login.
+                            Closing this window will discard the displayed password.
+                        </p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button"
+                                class="btn btn-secondary"
+                                data-bs-dismiss="modal">
+                            Close
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        document.body.appendChild(modalEl);
+    }
+
+    const usernameInput = modalEl.querySelector('#credentialUsername');
+    const passwordInput = modalEl.querySelector('#credentialPassword');
+
+    usernameInput.value = username;
+    passwordInput.value = password;
+    passwordInput.type = 'password';
+
+    const toggleButton =
+        modalEl.querySelector('#toggleCredentialPassword');
+
+    toggleButton.textContent = 'Show';
+    toggleButton.onclick = () => {
+        const hidden = passwordInput.type === 'password';
+        passwordInput.type = hidden ? 'text' : 'password';
+        toggleButton.textContent = hidden ? 'Hide' : 'Show';
+    };
+
+    modalEl.querySelector('#copyCredentialUsername').onclick = async () => {
+        await navigator.clipboard.writeText(usernameInput.value);
+        showToast('Username copied.', 'success');
+    };
+
+    modalEl.querySelector('#copyCredentialPassword').onclick = async () => {
+        await navigator.clipboard.writeText(passwordInput.value);
+        showToast('Temporary password copied.', 'success');
+    };
+
+    modalEl.addEventListener('hidden.bs.modal', () => {
+        usernameInput.value = '';
+        passwordInput.value = '';
+        passwordInput.type = 'password';
+    }, { once: true });
+
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+}
+
 function performAjaxUpdate(instituteId, status, reason = null, button) {
     if (!button) {
-        button = document.querySelector(`.action-btn[data-id='${instituteId}']`);
+        button = document.querySelector(
+            `.action-btn[data-id='${instituteId}']`
+        );
+
         if (!button) {
             window.location.reload();
             return;
@@ -102,47 +219,81 @@ function performAjaxUpdate(instituteId, status, reason = null, button) {
 
     const normalized = status.toUpperCase();
 
-    axios.post(`/admin/institute/${instituteId}/status`, { status: normalized, reason })
-        .then(({ data }) => {
-            showToast(data.message, 'success');
+    axios.post(
+        `/admin/institute/${instituteId}/status`,
+        { status: normalized, reason }
+    )
+    .then(({ data }) => {
+        const row = button.closest('tr');
 
-            const row = button.closest('tr');
-            updateStatCard('decrement', 'pending');
-            updateStatCard('increment', normalized.toLowerCase());
+        updateStatCard('decrement', 'pending');
+        updateStatCard('increment', normalized.toLowerCase());
 
-            if (row) {
-                const statusCell = row.querySelector('.status-cell');
-                const actionCell = row.querySelector('.action-cell');
-                let badgeClass, text;
+        if (row) {
+            const statusCell = row.querySelector('.status-cell');
+            const actionCell = row.querySelector('.action-cell');
 
-                if (normalized === 'ACCEPTED') {
-                    badgeClass = 'text-bg-success';
-                    text = 'ACCEPTED';
-                } else if (normalized === 'REJECTED') {
-                    badgeClass = 'text-bg-danger';
-                    text = 'REJECTED';
-                } else if (normalized === 'CORRECTION_REQUIRED') {
-                    badgeClass = 'text-bg-warning';
-                    text = 'CORRECTION REQUIRED';
-                } else {
-                    badgeClass = 'text-bg-info';
-                    text = 'PENDING';
-                }
+            let badgeClass;
+            let statusText;
 
-                statusCell.innerHTML = `<span class="badge rounded-pill ${badgeClass}">${text}</span>`;
-                actionCell.innerHTML = `
-                    <button class="btn btn-sm btn-info" onclick="previewInstitute(this)" data-id="${instituteId}" title="Preview Institute">
-                        <i class="fas fa-eye"></i> Preview
-                    </button>
-                `;
+            if (normalized === 'ACCEPTED') {
+                badgeClass = 'text-bg-success';
+                statusText = 'ACCEPTED';
+            } else if (normalized === 'REJECTED') {
+                badgeClass = 'text-bg-danger';
+                statusText = 'REJECTED';
+            } else if (normalized === 'CORRECTION_REQUIRED') {
+                badgeClass = 'text-bg-warning';
+                statusText = 'CORRECTION REQUIRED';
             } else {
-                window.location.reload();
+                badgeClass = 'text-bg-info';
+                statusText = 'PENDING';
             }
-        })
-        .catch(err => {
-            showToast(err.response?.data?.message || 'Update failed. Please try again.', 'danger');
-        });
+
+            statusCell.textContent = '';
+            const badge = document.createElement('span');
+            badge.className = `badge rounded-pill ${badgeClass}`;
+            badge.textContent = statusText;
+            statusCell.appendChild(badge);
+
+            actionCell.textContent = '';
+
+            const previewButton = document.createElement('button');
+            previewButton.type = 'button';
+            previewButton.className = 'btn btn-sm btn-info';
+            previewButton.dataset.action = 'preview';
+            previewButton.dataset.id = instituteId;
+            previewButton.textContent = 'Preview';
+
+            actionCell.appendChild(previewButton);
+        }
+
+        showToast(data.message, 'success');
+
+        if (normalized === 'ACCEPTED') {
+            if (data.username && data.temporaryPassword) {
+                showInstituteCredentials(
+                    data.username,
+                    data.temporaryPassword
+                );
+            } else {
+                showToast(
+                    'Institute approved, but credentials were not returned. Contact support.',
+                    'warning'
+                );
+            }
+        }
+
+    })
+    .catch(err => {
+        showToast(
+            err.response?.data?.message ||
+            'Update failed. Please try again.',
+            'danger'
+        );
+    });
 }
+
 
 /**
  * Toggle institute active/inactive status via AJAX.

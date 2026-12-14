@@ -204,37 +204,51 @@ public class AdminController {
         return "admin/institutes-list";
     }
 
+
     @PostMapping("/institute/{id}/status")
     @ResponseBody
-    public ResponseEntity<Map<String, String>> updateStatus(@PathVariable Short id,
-                                                            @RequestBody Map<String, String> body) {
+    public ResponseEntity<Map<String, Object>> updateStatus(
+            @PathVariable Short id,
+            @RequestBody Map<String, String> body) {
 
         String status = body.get("status");
         String reason = body.get("reason");
 
         if (status == null || status.isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Status is required"));
+            return ResponseEntity.badRequest().body(
+                    Map.of("message", "Status is required"));
         }
 
         String normalizedStatus = status.trim().toUpperCase();
 
         try {
-            instituteService.updateStatus(id, normalizedStatus, reason);
+            var result = instituteService.updateStatus(
+                    id, normalizedStatus, reason);
 
-            String message = switch (normalizedStatus) {
-                case "ACCEPTED" -> "Institute application has been accepted successfully.";
-                case "REJECTED" -> "Institute application has been rejected successfully.";
-                case "CORRECTION_REQUIRED" -> "Application has been sent back for corrections successfully.";
-                case "PENDING" -> "Institute application status has been set to pending.";
-                default -> "Status updated successfully to " + status;
-            };
-            return ResponseEntity.ok(Map.of("message", message));
+            Map<String, Object> response = new HashMap<>();
+            response.put("message", result.getMessage());
+
+            // Credentials are included only for the successful approval response.
+            if ("ACCEPTED".equals(normalizedStatus)
+                    && result.getTemporaryPassword() != null) {
+
+                response.put("username", result.getUsername());
+                response.put("temporaryPassword",
+                        result.getTemporaryPassword());
+            }
+
+            return ResponseEntity.ok(response);
 
         } catch (IllegalArgumentException e) {
-            logger.warn("Validation error updating institute status for ID {}: {}", id, e.getMessage());
-            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+            logger.warn(
+                    "Validation error updating institute status for ID {}: {}",
+                    id, e.getMessage());
+
+            return ResponseEntity.badRequest().body(
+                    Map.of("message", e.getMessage()));
         }
     }
+
 
     @GetMapping("/institute/{id}/preview")
     @ResponseBody

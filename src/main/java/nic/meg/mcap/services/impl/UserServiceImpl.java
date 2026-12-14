@@ -242,7 +242,6 @@ public class UserServiceImpl implements UserService, UserDetailsService {
 
 		loggedInUser.setPassword(passwordEncoder.encode(newPassword));
 		loggedInUser.setPasswordChangeRequired(false);
-		loggedInUser.setTempPlaintextPassword(null); // ADDED: plain temporary copy no longer needed
 		User updatedUser = userRepository.save(loggedInUser);
 
 		// ADDED: institute becomes active once it has set its own password (first

@@ -142,119 +142,155 @@ public class InstituteServiceImpl implements InstituteService {
 		return new InstituteResponseDTO(savedInstitute);
 	}
 
-	@Override
-	@Transactional
-	public InstituteApprovalResponseDTO updateStatus(Short instituteId, String status, String reason) {
-		Institute institute = instituteRepository.findById(instituteId)
-				.orElseThrow(() -> new IllegalArgumentException("Institute not found with ID: " + instituteId));
 
-		InstituteStatus newStatus;
-		try {
-			newStatus = InstituteStatus.valueOf(status.toUpperCase());
-		} catch (IllegalArgumentException e) {
-			throw new IllegalArgumentException("Invalid status provided: " + status);
-		}
+    @Override
+    @Transactional
+    public InstituteApprovalResponseDTO updateStatus(
+            Short instituteId, String status, String reason) {
 
-		InstituteStatus originalStatus = institute.getStatus();
-		institute.setStatus(newStatus);
-		String message = "";
-		String tempUsername = null;
-		String tempPasswordPlaintext = null;
+        Institute institute = instituteRepository.findById(instituteId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Institute not found with ID: " + instituteId));
 
-		Optional<User> userOpt = userRepository.findByOrgOwnerTypeAndOrgOwnerId(OrgOwnerType.INSTITUTE, instituteId);
+        InstituteStatus newStatus;
+        try {
+            newStatus = InstituteStatus.valueOf(status.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(
+                    "Invalid status provided: " + status);
+        }
 
-		if (newStatus == InstituteStatus.REJECTED) {
-			if (reason == null || reason.trim().isEmpty()) {
-				throw new IllegalArgumentException("A reason is required for rejection.");
-			}
-			institute.setRejectionReason(reason);
-			institute.setCorrectionPendingReview(false);
-			userOpt.ifPresent(user -> {
-				user.setEnabled(false);
-				user.setPasswordChangeRequired(false);
-				user.setTempPlaintextPassword(null);
-				userRepository.save(user);
-			});
-			message = "Institute application has been rejected successfully.";
+        institute.setStatus(newStatus);
 
-		} else if (newStatus == InstituteStatus.CORRECTION_REQUIRED) {
-			if (reason == null || reason.trim().isEmpty()) {
-				throw new IllegalArgumentException("A reason is required for sending back for correction.");
-			}
-			institute.setRejectionReason(reason);
-			institute.setCorrectionPendingReview(false);
-			userOpt.ifPresent(user -> {
-				user.setEnabled(false);
-				user.setPasswordChangeRequired(false);
-				user.setTempPlaintextPassword(null);
-				userRepository.save(user);
-			});
-			message = "Application has been sent back for corrections successfully.";
+        String message;
+        String tempUsername = null;
+        String tempPasswordPlaintext = null;
 
-		} else if (newStatus == InstituteStatus.ACCEPTED) {
-			institute.setRejectionReason(null);
-			institute.setCorrectionPendingReview(false);
+        Optional<User> userOpt =
+                userRepository.findByOrgOwnerTypeAndOrgOwnerId(
+                        OrgOwnerType.INSTITUTE, instituteId);
 
-			User user;
-			if (userOpt.isPresent()) {
-				user = userOpt.get();
-				tempUsername = user.getUsername();
+        if (newStatus == InstituteStatus.REJECTED) {
 
-			} else {
-				String aisheid = institute.getAISHEId();
-				if (aisheid == null || aisheid.trim().isEmpty()) {
-					throw new IllegalArgumentException(
-							"AISHEID is required to create a user account for institute ID: " + instituteId);
-				}
+            if (reason == null || reason.trim().isEmpty()) {
+                throw new IllegalArgumentException(
+                        "A reason is required for rejection.");
+            }
 
-				tempUsername = aisheid;
+            institute.setRejectionReason(reason);
+            institute.setCorrectionPendingReview(false);
 
-				if (userRepository.existsByUsername(tempUsername)) {
-					throw new IllegalArgumentException("User account already exists for AISHEID: " + aisheid);
-				}
+            userOpt.ifPresent(user -> {
+                user.setEnabled(false);
+                user.setPasswordChangeRequired(false);
+                userRepository.save(user);
+            });
 
-				Role instituteRole = roleRepository.findByRoleName("INSTITUTE")
-						.orElseThrow(() -> new IllegalArgumentException(
-								"Role 'INSTITUTE' not found. Please ensure this role exists in your database."));
+            message = "Institute application has been rejected successfully.";
 
-				user = new User();
-				user.setUserCode(UUID.randomUUID());
-				user.setUsername(tempUsername);
-				user.setOrgOwnerType(OrgOwnerType.INSTITUTE);
-				user.setOrgOwnerId(instituteId);
-				user.setIsSuperuser(false);
-				user.setAccountNonExpired(true);
-				user.setAccountNonLocked(true);
-				user.setCredentialsNonExpired(true);
-				user.setRole(instituteRole);
-			}
+        } else if (newStatus == InstituteStatus.CORRECTION_REQUIRED) {
 
-			tempPasswordPlaintext = PasswordGenerator.generateRandomPassword(12);
-			user.setPassword(passwordEncoder.encode(tempPasswordPlaintext));
-			user.setEnabled(true);
-			user.setPasswordChangeRequired(true);
-			user.setTempPlaintextPassword(tempPasswordPlaintext);
+            if (reason == null || reason.trim().isEmpty()) {
+                throw new IllegalArgumentException(
+                        "A reason is required for sending back for correction.");
+            }
 
-			userRepository.save(user);
-			message = "Institute application has been accepted successfully. User account created and activated.";
+            institute.setRejectionReason(reason);
+            institute.setCorrectionPendingReview(false);
 
-		} else if (newStatus == InstituteStatus.PENDING) {
-			institute.setRejectionReason(null);
-			institute.setCorrectionPendingReview(false);
-			message = "Institute application status has been set to pending.";
-			userOpt.ifPresent(user -> {
-				if (user.isEnabled()) {
-					user.setEnabled(false);
-					user.setPasswordChangeRequired(false);
-					user.setTempPlaintextPassword(null);
-					userRepository.save(user);
-				}
-			});
-		}
+            userOpt.ifPresent(user -> {
+                user.setEnabled(false);
+                user.setPasswordChangeRequired(false);
+                userRepository.save(user);
+            });
 
-		Institute savedInstitute = instituteRepository.save(institute);
-		return new InstituteApprovalResponseDTO(savedInstitute, tempUsername, tempPasswordPlaintext, message);
-	}
+            message = "Application has been sent back for corrections successfully.";
+
+        } else if (newStatus == InstituteStatus.ACCEPTED) {
+
+            institute.setRejectionReason(null);
+            institute.setCorrectionPendingReview(false);
+
+            User user;
+
+            if (userOpt.isPresent()) {
+                user = userOpt.get();
+                tempUsername = user.getUsername();
+
+            } else {
+                String aisheid = institute.getAISHEId();
+
+                if (aisheid == null || aisheid.trim().isEmpty()) {
+                    throw new IllegalArgumentException(
+                            "AISHEID is required to create a user account for institute ID: "
+                                    + instituteId);
+                }
+
+                tempUsername = aisheid.trim();
+
+                if (userRepository.existsByUsername(tempUsername)) {
+                    throw new IllegalArgumentException(
+                            "User account already exists for AISHEID: " + aisheid);
+                }
+
+                Role instituteRole = roleRepository.findByRoleName("INSTITUTE")
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Role 'INSTITUTE' not found. Please ensure this role exists in your database."));
+
+                user = new User();
+                user.setUserCode(UUID.randomUUID());
+                user.setUsername(tempUsername);
+                user.setOrgOwnerType(OrgOwnerType.INSTITUTE);
+                user.setOrgOwnerId(instituteId);
+                user.setIsSuperuser(false);
+                user.setAccountNonExpired(true);
+                user.setAccountNonLocked(true);
+                user.setCredentialsNonExpired(true);
+                user.setRole(instituteRole);
+            }
+
+            // Generate a unique temporary password.
+            // Only the BCrypt hash is stored in the database.
+            tempPasswordPlaintext =
+                    PasswordGenerator.generateRandomPassword(16);
+
+            user.setPassword(passwordEncoder.encode(tempPasswordPlaintext));
+            user.setEnabled(true);
+            user.setPasswordChangeRequired(true);
+
+            userRepository.save(user);
+
+            message = "Institute application has been accepted successfully. "
+                    + "The initial credentials are available once to the administrator.";
+
+        } else if (newStatus == InstituteStatus.PENDING) {
+
+            institute.setRejectionReason(null);
+            institute.setCorrectionPendingReview(false);
+
+            message = "Institute application status has been set to pending.";
+
+            userOpt.ifPresent(user -> {
+                if (Boolean.TRUE.equals(user.getEnabled())) {
+                    user.setEnabled(false);
+                    user.setPasswordChangeRequired(false);
+                    userRepository.save(user);
+                }
+            });
+
+        } else {
+            throw new IllegalArgumentException(
+                    "Unsupported institute status: " + status);
+        }
+
+        Institute savedInstitute = instituteRepository.save(institute);
+
+        return new InstituteApprovalResponseDTO(
+                savedInstitute,
+                tempUsername,
+                tempPasswordPlaintext,
+                message);
+    }
 
 	@Override
 	@Transactional
@@ -290,18 +326,16 @@ public class InstituteServiceImpl implements InstituteService {
 				User user = userOpt.get();
 				response.setUsername(user.getUsername());
 				response.setRequiresPasswordReset(user.isPasswordChangeRequired());
-
-				if (user.isPasswordChangeRequired() && user.getTempPlaintextPassword() != null) {
-					response.setTemporaryPassword(user.getTempPlaintextPassword());
-					response.setMessage(
-							"Your institute registration has been approved! Use the provided username and temporary password below to log in. You will be immediately prompted to set your new password.");
-				} else if (user.isPasswordChangeRequired() && user.getTempPlaintextPassword() == null) {
-					response.setMessage(
-							"Your institute registration has been approved! Please proceed to login with your username. If you haven't set your permanent password, please use the 'Forgot Password' link to set it.");
-				} else {
-					response.setMessage(
-							"Your institute registration has been approved and you have already set your password. Please proceed to login.");
-				}
+					if (user.isPasswordChangeRequired()) {
+						response.setMessage(
+								"Your institute registration has been approved. "
+								+ "Please contact the administrator to obtain your initial login credentials. "
+								+ "You will be required to change your password after your first login.");
+					} else {
+						response.setMessage(
+								"Your institute registration has been approved and you have already set your password. "
+								+ "Please proceed to login.");
+					}
 			} else {
 				response.setMessage(
 						"Your institute registration has been approved, but no user account was found. Please contact support.");

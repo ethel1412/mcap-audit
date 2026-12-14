@@ -1,3 +1,4 @@
+
 package nic.meg.mcap.dto.response;
 
 import lombok.AllArgsConstructor;
@@ -11,8 +12,14 @@ import nic.meg.mcap.entities.Institute;
 @NoArgsConstructor
 @AllArgsConstructor
 public class InstituteApprovalResponseDTO {
-	private Institute institute;
-	private String username;
-	private String temporaryPassword; // Only set if approved
-	private String message;
+
+    private Institute institute;
+
+    private String username;
+
+    // Returned only by the authorized approval operation.
+    // Never persist this value.
+    private String temporaryPassword;
+
+    private String message;
 }

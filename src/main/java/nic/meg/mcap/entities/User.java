@@ -1,3 +1,4 @@
+
 package nic.meg.mcap.entities;
 
 import java.sql.Timestamp;
@@ -37,89 +38,89 @@ import nic.meg.mcap.enums.OrgOwnerType;
 @Setter
 @AllArgsConstructor
 @NoArgsConstructor
-
 public class User implements UserDetails {
 
-	@Id
-	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Integer userId;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Integer userId;
 
-	private UUID userCode;
+    private UUID userCode;
 
-	@NotNull
-	@Pattern(regexp = "^[a-zA-Z0-9\\-]{3,50}$", message = "Username must be 3-50 characters. Only letters, numbers, and hyphens allowed.")
-	private String username;
+    @NotNull
+    @Pattern(
+        regexp = "^[a-zA-Z0-9\\-]{3,50}$",
+        message = "Username must be 3-50 characters. Only letters, numbers, and hyphens allowed."
+    )
+    private String username;
 
-	@NotNull
-	@Size(max = 250, message = "Password should have maximum 250 characters")
-	private String password;
+    @NotNull
+    @Size(max = 250, message = "Password should have maximum 250 characters")
+    private String password;
 
-	@Column
-	private String tempPlaintextPassword; // Will store the plaintext temporary password for one-time display
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private OrgOwnerType orgOwnerType;
 
-	@Enumerated(EnumType.STRING)
-	@Column(nullable = false, length = 30)
-	private OrgOwnerType orgOwnerType;
+    private Short orgOwnerId;
 
-	private Short orgOwnerId;
+    private Boolean isSuperuser;
+    private Boolean enabled;
+    private Boolean accountNonExpired;
+    private Boolean accountNonLocked;
+    private Boolean credentialsNonExpired;
 
-	private Boolean isSuperuser;
-	private Boolean enabled;
-	private Boolean accountNonExpired;
-	private Boolean accountNonLocked;
-	private Boolean credentialsNonExpired;
+    @Column(nullable = false)
+    private boolean passwordChangeRequired = false;
 
-	@Column(nullable = false)
-	private boolean passwordChangeRequired = false;
+    @CreationTimestamp
+    private Timestamp dateJoined;
 
-	@CreationTimestamp
-	private Timestamp dateJoined;
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "roleId", referencedColumnName = "roleId", nullable = false)
+    private Role role;
 
-	@ManyToOne(fetch = FetchType.EAGER)
-	@JoinColumn(name = "roleId", referencedColumnName = "roleId", nullable = false)
-	private Role role;
+    @Pattern(regexp = "^\\d{10}$", message = "Phone number must be 10 digits")
+    @Column(length = 10, unique = true)
+    private String phoneNumber;
 
-	@Pattern(regexp = "^\\d{10}$", message = "Phone number must be 10 digits")
-	@Column(length = 10, unique = true)
-	private String phoneNumber;
+    @Override
+    public Collection<? extends GrantedAuthority> getAuthorities() {
+        return List.of(
+            new SimpleGrantedAuthority("ROLE_" + role.getRoleName().toUpperCase())
+        );
+    }
 
-	@Override
-	public Collection<? extends GrantedAuthority> getAuthorities() {
-		return List.of(new SimpleGrantedAuthority("ROLE_" + role.getRoleName().toUpperCase()));
-	}
+    @Override
+    public String getPassword() {
+        return password;
+    }
 
-	@Override
-	public String getPassword() {
-		return password;
-	}
+    @Override
+    public String getUsername() {
+        return username;
+    }
 
-	@Override
-	public String getUsername() {
-		return username;
-	}
+    @Override
+    public boolean isAccountNonExpired() {
+        return accountNonExpired;
+    }
 
-	@Override
-	public boolean isAccountNonExpired() {
-		return accountNonExpired;
-	}
+    @Override
+    public boolean isAccountNonLocked() {
+        return accountNonLocked;
+    }
 
-	@Override
-	public boolean isAccountNonLocked() {
-		return accountNonLocked;
-	}
+    @Override
+    public boolean isCredentialsNonExpired() {
+        return credentialsNonExpired;
+    }
 
-	@Override
-	public boolean isCredentialsNonExpired() {
-		return credentialsNonExpired;
-	}
+    @Override
+    public boolean isEnabled() {
+        return enabled;
+    }
 
-	@Override
-	public boolean isEnabled() {
-		return enabled;
-	}
-
-	@ManyToOne(fetch = FetchType.LAZY)
-	@JoinColumn(name = "allottedDepartmentId")
-	private InstituteDepartment allottedDepartment;
-
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "allottedDepartmentId")
+    private InstituteDepartment allottedDepartment;
 }

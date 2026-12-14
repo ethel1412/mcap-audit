@@ -157,7 +157,6 @@ public class ChangePasswordController {
                 passwordEncoder.encode(decryptedNewPassword));
 
         user.setPasswordChangeRequired(false);
-        user.setTempPlaintextPassword(null);
 
         userRepository.save(user);
 

@@ -221,36 +221,40 @@
                     <p class="card-text">If you believe this is an error, please contact support.</p>
                 </div>
 
-                <!-- REVISED 'ACCEPTED' BLOCK -->
-                <div th:if="${statusResult.status == 'ACCEPTED'}" class="mt-3">
-                    <!-- ALWAYS display username if available in DTO -->
-                    <p th:if="${statusResult.username != null}" class="card-text text-success">
-                        <span class="status-detail-label">Your Username:</span> <code class="fw-bold fs-5" th:text="${statusResult.username}"></code>
+                <!<div th:if="${statusResult.status == 'ACCEPTED'}" class="mt-3">
+
+                <p th:if="${statusResult.username != null}"
+                   class="card-text text-success">
+                    <span class="status-detail-label">Your Username:</span>
+                    <code class="fw-bold fs-5"
+                          th:text="${statusResult.username}"></code>
+                </p>
+
+                <p th:unless="${statusResult.username != null}"
+                   class="card-text text-danger">
+                    Your username is not available. Please contact the administrator.
+                </p>
+
+                <div th:if="${statusResult.requiresPasswordReset}">
+                    <p class="card-text text-info">
+                        Your institute registration has been approved.
+                        Please contact the administrator to obtain your initial login credentials.
+                        You will be required to change your password after your first login.
                     </p>
-                    <p th:unless="${statusResult.username != null}" class="card-text text-danger">
-                        <span class="status-detail-label">Your Username:</span> <code class="fw-bold fs-5">Not available. Contact support.</code>
-                    </p>
-
-                    <!-- Display temporary password only if it's explicitly available and requires reset -->
-                    <div th:if="${statusResult.requiresPasswordReset and statusResult.temporaryPassword != null}">
-                        <p class="card-text text-success">
-                            <span class="status-detail-label">Your Temporary Password:</span> <code class="fw-bold fs-5" th:text="${statusResult.temporaryPassword}"></code>
-                        </p>
-                        <p class="card-text text-info">Please use the above credentials to log in. You will be prompted to set a new password.</p>
-                    </div>
-
-                    <!-- Display generic message about login/password reset if temp password is gone but reset is still required -->
-                    <div th:if="${statusResult.requiresPasswordReset and statusResult.temporaryPassword == null}">
-                         <p class="card-text text-info">Your login details are ready. Use your username to log in. If you haven't set a permanent password, please use the 'Forgot Password' link to set it.</p>
-                    </div>
-
-                    <!-- Display simple login message if no reset required (permanent password set) -->
-                    <div th:if="${not statusResult.requiresPasswordReset}">
-                         <p class="card-text text-info">Your account is ready. You have already set your permanent password. Please proceed to the login page.</p>
-                    </div>
-
-                    <a th:href="@{/login}" class="btn btn-success mt-3"><i class="fa-solid fa-sign-in-alt me-2"></i>Go to Login Page</a>
                 </div>
+
+                <div th:unless="${statusResult.requiresPasswordReset}">
+                    <p class="card-text text-info">
+                        Your account is ready. You have already set your permanent password.
+                        Please proceed to the login page.
+                    </p>
+                </div>
+
+                <a th:href="@{/login}" class="btn btn-success mt-3">
+                    <i class="fa-solid fa-sign-in-alt me-2"></i>
+                    Go to Login Page
+                </a>
+            </div>
 
                 <!-- Body text for different PENDING states (null-safe checks) -->
                 <div th:if="${statusResult.status == 'PENDING' and (statusResult.isCorrectionPendingReview ?: false)}">
