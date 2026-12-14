@@ -92,65 +92,137 @@ public class PaymentController {
      * This prevents duplicate payments and catches the edge case where the webhook
      * fired before the user's browser redirected back to our server.
      */
-    @GetMapping("/make-payment")
-    public String showPaymentPage(
-            @RequestParam(required = false) String orderId,
-            @RequestParam(required = false) String sessionId,
-            Model model,
-            RedirectAttributes redirectAttributes) {
 
-        // Guard: someone navigated here directly without going through initiate-*
-        if (orderId == null || sessionId == null) {
-            redirectAttributes.addFlashAttribute("errorMessage",
-                    "Invalid payment session. Please start over from your dashboard.");
+@GetMapping("/make-payment")
+public String showPaymentPage(
+        @RequestParam(required = false) String orderId,
+        Authentication auth,
+        Model model,
+        RedirectAttributes redirectAttributes) {
+
+    if (orderId == null || orderId.isBlank() || auth == null
+            || !auth.isAuthenticated()) {
+        redirectAttributes.addFlashAttribute(
+                "errorMessage",
+                "Invalid payment session. Please start over from your dashboard."
+        );
+        return "redirect:/applicants/dashboard";
+    }
+
+    Optional<Payment> paymentOpt = paymentRepository.findByOrderId(orderId);
+
+    if (paymentOpt.isEmpty()) {
+        redirectAttributes.addFlashAttribute(
+                "errorMessage",
+                "Payment session not found. Please start again."
+        );
+        return "redirect:/applicants/dashboard";
+    }
+
+    Payment payment = paymentOpt.get();
+
+    // Verify ownership before exposing the Cashfree session ID.
+    if (payment.getCustomerId() == null
+            || !payment.getCustomerId().equals(auth.getName())) {
+
+        logger.warn(
+                "Unauthorized payment page access for order {} by user {}",
+                orderId,
+                auth.getName()
+        );
+
+        redirectAttributes.addFlashAttribute(
+                "errorMessage",
+                "You are not authorized to access this payment."
+        );
+        return "redirect:/applicants/dashboard";
+    }
+
+    String dbStatus = payment.getStatus();
+
+    if ("PAYMENT_SUCCESS".equals(dbStatus)) {
+        redirectAttributes.addFlashAttribute(
+                "infoMessage",
+                "This payment has already been completed successfully."
+        );
+        return "redirect:/applicants/payment/payment-status?order_id=" + orderId;
+    }
+
+    if ("PAYMENT_FAILED".equals(dbStatus)) {
+        redirectAttributes.addFlashAttribute(
+                "errorMessage",
+                "Your previous payment attempt failed. Please try again."
+        );
+        return "redirect:/applicants/dashboard";
+    }
+
+    try {
+        Map<String, Object> cfOrder =
+                paymentService.fetchPaymentStatus(orderId);
+
+        String cfStatus = cfOrder != null
+                ? (String) cfOrder.get("order_status")
+                : null;
+
+        logger.info(
+                "Cashfree order status for {} = {}",
+                orderId,
+                cfStatus
+        );
+
+        if ("PAID".equals(cfStatus)) {
+            finalizeIfNotAlready(orderId);
+
+            return "redirect:/applicants/payment/payment-status?order_id=" + orderId;
+        }
+
+        if ("EXPIRED".equals(cfStatus)
+                || "TERMINATED".equals(cfStatus)) {
+
+            paymentService.updatePaymentStatus(
+                    orderId,
+                    "PAYMENT_FAILED"
+            );
+
+            redirectAttributes.addFlashAttribute(
+                    "errorMessage",
+                    "This payment session has expired. Please initiate a new payment."
+            );
+
             return "redirect:/applicants/dashboard";
         }
 
-        // ── STEP 1: DB CHECK ──────────────────────────────────────────────────────────
-        Optional<Payment> paymentOpt = paymentRepository.findByOrderId(orderId);
-        if (paymentOpt.isPresent()) {
-            String dbStatus = paymentOpt.get().getStatus();
-
-            if ("PAYMENT_SUCCESS".equals(dbStatus)) {
-                logger.info("showPaymentPage: order {} already PAYMENT_SUCCESS in DB, redirecting", orderId);
-                redirectAttributes.addFlashAttribute("infoMessage",
-                        "This payment has already been completed successfully.");
-                return "redirect:/applicants/payment/payment-status?order_id=" + orderId;
-            }
-
-            if ("PAYMENT_FAILED".equals(dbStatus)) {
-                logger.info("showPaymentPage: order {} is PAYMENT_FAILED in DB", orderId);
-                redirectAttributes.addFlashAttribute("errorMessage",
-                        "Your previous payment attempt failed. Please try again.");
-                return "redirect:/applicants/dashboard";
-            }
-
-            // ── STEP 2: CASHFREE API CHECK (only for PENDING / CREATED) ────────────────
-            try {
-                Map<String, Object> cfOrder = paymentService.fetchPaymentStatus(orderId);
-                String cfStatus = cfOrder != null ? (String) cfOrder.get("order_status") : null;
-                logger.info("showPaymentPage: Cashfree order status for {} = {}", orderId, cfStatus);
-
-                if ("PAID".equals(cfStatus)) {
-                    // Cashfree says paid but our DB hasn't caught up yet
-                    // (webhook may be slightly delayed) — sync and redirect
-                    logger.warn("showPaymentPage: Cashfree says 'PAID' but DB is {}. Syncing now.", dbStatus);
-                    finalizeIfNotAlready(orderId);
-                    return "redirect:/applicants/payment/payment-status?order_id=" + orderId;
-                }
-                // "ACTIVE" → fall through and show the checkout normally
-
-            } catch (Exception e) {
-                // Non-fatal — if Cashfree's API is unreachable, still show the page
-                logger.warn("showPaymentPage: could not reach Cashfree API for order {} — proceeding anyway", orderId, e);
-            }
-        }
-        // No payment record yet (very first load) → show checkout immediately
-
-        model.addAttribute("cfOrderId",   orderId);
-        model.addAttribute("cfSessionId", sessionId);
-        return "applicant/payment/make-payment";
+    } catch (Exception e) {
+        logger.warn(
+                "Could not verify Cashfree order {}. Proceeding with existing payment session.",
+                orderId,
+                e
+        );
     }
+
+    // Retrieve the session ID from the database, never from the URL.
+    String sessionId = payment.getPaymentSessionId();
+
+    if (sessionId == null || sessionId.isBlank()) {
+        logger.error(
+                "Cashfree payment session ID missing for order {}",
+                orderId
+        );
+
+        redirectAttributes.addFlashAttribute(
+                "errorMessage",
+                "Payment session could not be retrieved. Please try again."
+        );
+
+        return "redirect:/applicants/dashboard";
+    }
+
+    model.addAttribute("cfOrderId", orderId);
+    model.addAttribute("cfSessionId", sessionId);
+
+    return "applicant/payment/make-payment";
+}
+
 
     // ─────────────────────────────────────────────────────────────────────────────────────
     // INITIATE APPLICATION FEE
@@ -226,9 +298,16 @@ public class PaymentController {
                     totalFee.doubleValue(), applicant.getApplicantNo(), customerName.trim(),
                     customerEmail, customerPhone, returnUrl, orderId);
 
-            return "redirect:/applicants/payment/make-payment"
-                    + "?orderId="   + response.get("orderId")
-                    + "&sessionId=" + response.get("sessionId");
+        String createdOrderId = response.get("orderId");
+
+        if (createdOrderId == null || createdOrderId.isBlank()) {
+            throw new IllegalStateException(
+                    "Cashfree did not return a valid order ID."
+            );
+        }
+
+        return "redirect:/applicants/payment/make-payment?orderId="
+                + createdOrderId;
 
         } catch (Exception e) {
             logger.error("Error initiating application fee payment", e);
@@ -407,9 +486,16 @@ public class PaymentController {
                     acceptanceFee, applicant.getApplicantNo(), customerName.trim(),
                     customerEmail, customerPhone, returnUrl, orderId);
 
-            return "redirect:/applicants/payment/make-payment"
-                    + "?orderId="   + response.get("orderId")
-                    + "&sessionId=" + response.get("sessionId");
+            String createdOrderId = response.get("orderId");
+
+            if (createdOrderId == null || createdOrderId.isBlank()) {
+                throw new IllegalStateException(
+                        "Cashfree did not return a valid order ID."
+                );
+            }
+
+            return "redirect:/applicants/payment/make-payment?orderId="
+                    + createdOrderId;
 
         } catch (Exception e) {
             logger.error("Error initiating seat fee payment", e);
