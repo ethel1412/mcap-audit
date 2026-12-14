@@ -8,6 +8,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,211 +31,323 @@ import nic.meg.mcap.utils.Validator;
 public class OtpServiceImpl implements OtpService {
 
     private final OtpTokenRepository repo;
+
     private static final SecureRandom RNG = new SecureRandom();
+
     private static final Duration OTP_TTL = Duration.ofMinutes(5);
     private static final int MAX_ATTEMPTS = 5;
     private static final int RATE_LIMIT_COUNT = 5;
     private static final Duration RATE_LIMIT_WINDOW = Duration.ofMinutes(15);
-    private static final Logger logger = LoggerFactory.getLogger(OtpServiceImpl.class);
 
-    // ── AUDIT/TEST-ONLY OTP OVERRIDE ─────────────────────────────────────────
-    // OFF by default. Only takes effect if BOTH properties below are set in
-    // application-<profile>.properties for a non-production profile — never
-    // commit these as true in application.properties itself.
-    //   otp.test-mode=true
-    //   otp.test-mode.fixed-code=123456
-    // When active: no real SMS is sent (avoids burning SMS gateway credits /
-    // leaking test mobile numbers to the gateway), the fixed code is stored as
-    // the OTP for that request, and verifyOtp() works completely unchanged —
-    // the applicant just submits the fixed code instead of one texted to them.
-    @org.springframework.beans.factory.annotation.Value("${otp.test-mode:false}")
+    private static final Logger logger =
+            LoggerFactory.getLogger(OtpServiceImpl.class);
+
+    @Value("${otp.test-mode:false}")
     private boolean otpTestMode;
 
-    @org.springframework.beans.factory.annotation.Value("${otp.test-mode.fixed-code:}")
+    @Value("${otp.test-mode.fixed-code:}")
     private String otpTestModeFixedCode;
-    // ──────────────────────────────────────────────────────────────────────
+
+    @Autowired
+    private SmsSender smsSender;
 
     public OtpServiceImpl(OtpTokenRepository repo) {
         this.repo = repo;
     }
 
-    @Autowired
-    private SmsSender smsSender;
+    /**
+     * Preserve the existing OTP storage behaviour for all current flows.
+     * Forgot-password OTPs get their own purpose so they cannot be
+     * confused with login, registration or payment OTPs.
+     */
+    private OtpPurpose getStoragePurpose(OtpPurpose requestedPurpose) {
+
+        if (requestedPurpose == OtpPurpose.FORGOT_PASSWORD) {
+            return OtpPurpose.FORGOT_PASSWORD;
+        }
+
+        return OtpPurpose.REGISTRATION;
+    }
 
     @Override
     @Transactional
     public SmsResponse generateOtp(OTPRequestDTO otpDTO) {
 
+        if (otpDTO == null || otpDTO.getPurpose() == null) {
+            throw new IllegalArgumentException("OTP purpose is required.");
+        }
+
         String validIdentifier = "";
 
-        boolean validMobile = Validator.isMobile(otpDTO.getPhoneNumber());
+        boolean validMobile =
+                Validator.isMobile(otpDTO.getPhoneNumber());
 
-        boolean validEmail = otpDTO.getEmail() != null && !otpDTO.getEmail().isBlank()
+        boolean validEmail =
+                otpDTO.getEmail() != null
+                && !otpDTO.getEmail().isBlank()
                 && Validator.isEmail(otpDTO.getEmail());
 
         if (!validMobile && !validEmail) {
-            throw new InvalidIdentifierException("Invalid mobile number or email");
+            throw new InvalidIdentifierException(
+                    "Invalid mobile number or email");
         }
 
-        // validIdentifier = "+" + otpDTO.getIdentifier();
-        if (otpDTO.getPhoneNumber() != null && Validator.isCountryCode(otpDTO.getCountryCode())) {
-            validIdentifier = otpDTO.getCountryCode() + otpDTO.getPhoneNumber();
+        if (otpDTO.getPhoneNumber() != null
+                && Validator.isCountryCode(otpDTO.getCountryCode())) {
+
+            validIdentifier =
+                    otpDTO.getCountryCode().trim()
+                    + otpDTO.getPhoneNumber().trim();
         }
 
-        Instant windowStart = Instant.now().minus(RATE_LIMIT_WINDOW);
+        if (validIdentifier.isBlank()) {
+            throw new InvalidIdentifierException(
+                    "A valid mobile number and country code are required.");
+        }
 
-        long issued = repo.countByIdentifierAndPurposeAndCreatedAtAfter(validIdentifier, otpDTO.getPurpose(),
-                windowStart);
+        OtpPurpose storagePurpose =
+                getStoragePurpose(otpDTO.getPurpose());
+
+        Instant now = Instant.now();
+        Instant windowStart = now.minus(RATE_LIMIT_WINDOW);
+
+        long issued =
+                repo.countByIdentifierAndPurposeAndCreatedAtAfter(
+                        validIdentifier,
+                        storagePurpose,
+                        windowStart);
 
         if (issued >= RATE_LIMIT_COUNT) {
-            throw new IllegalStateException("Too many OTP requests. Please try again later.");
+            throw new IllegalStateException(
+                    "Too many OTP requests. Please try again later.");
         }
 
-        // Expire old OTPs
-        repo.findByIdentifierAndPurposeAndStatus(validIdentifier, otpDTO.getPurpose(), OtpStatus.ACTIVE)
-                .forEach(t -> t.setStatus(OtpStatus.EXPIRED));
+        // Expire previous active OTPs for this purpose.
+        repo.findByIdentifierAndPurposeAndStatus(
+                validIdentifier,
+                storagePurpose,
+                OtpStatus.ACTIVE)
+                .forEach(token -> token.setStatus(OtpStatus.EXPIRED));
 
-        // Generate OTP
         String otp = generate6();
-        Instant now = Instant.now();
 
-        // ── AUDIT/TEST-ONLY: bypass real SMS with a fixed code ──────────────
+        // Test mode: do not contact the SMS gateway.
         if (otpTestMode) {
-            if (otpTestModeFixedCode == null || otpTestModeFixedCode.isBlank()) {
-                logger.error("otp.test-mode=true but otp.test-mode.fixed-code is not set — refusing to proceed.");
-                return new SmsResponse(false, "OTP test mode misconfigured", "TEST_MODE_MISCONFIGURED");
+
+            if (otpTestModeFixedCode == null
+                    || !otpTestModeFixedCode.matches("\\d{6}")) {
+
+                logger.error(
+                        "OTP test mode is enabled but the configured fixed code is invalid.");
+
+                return new SmsResponse(
+                        false,
+                        "OTP test mode misconfigured",
+                        "TEST_MODE_MISCONFIGURED");
             }
 
-            logger.warn("OTP TEST MODE ACTIVE — no SMS sent, fixed code issued for identifier {}", validIdentifier);
+            logger.warn(
+                    "OTP TEST MODE ACTIVE. SMS is disabled for identifier {}.",
+                    validIdentifier);
 
-            OtpToken testToken = OtpToken.builder().identifier(validIdentifier).code(otpTestModeFixedCode)
-                    .purpose(OtpPurpose.REGISTRATION).status(OtpStatus.ACTIVE).createdAt(now)
-                    .expiresAt(now.plus(OTP_TTL)).attempts(0).maxAttempts(MAX_ATTEMPTS).build();
+            OtpToken testToken = OtpToken.builder()
+                    .identifier(validIdentifier)
+                    .code(otpTestModeFixedCode)
+                    .purpose(storagePurpose)
+                    .status(OtpStatus.ACTIVE)
+                    .createdAt(now)
+                    .expiresAt(now.plus(OTP_TTL))
+                    .attempts(0)
+                    .maxAttempts(MAX_ATTEMPTS)
+                    .build();
 
             repo.save(testToken);
-            return new SmsResponse(true, "OTP test mode: use the configured fixed code", "OTP_SENT_TEST_MODE");
-        }
-        // ─────────────────────────────────────────────────────────────────────
 
-        // ================= SEND SMS =================
+            return new SmsResponse(
+                    true,
+                    "OTP test mode: use the configured fixed code",
+                    "OTP_SENT_TEST_MODE");
+        }
+
+        // Normal production SMS flow.
         try {
-            boolean sent = smsSender.sendSms(SmsTemplate.OTP, validIdentifier, otp, "05");
-            System.out.println("Response status is:" + sent);
+
+            boolean sent = smsSender.sendSms(
+                    SmsTemplate.OTP,
+                    validIdentifier,
+                    otp,
+                    "05");
 
             if (!sent) {
-                return new SmsResponse(false, "SMS failed to send", "SMS_FAILED");
+                return new SmsResponse(
+                        false,
+                        "SMS failed to send",
+                        "SMS_FAILED");
             }
 
-            else {
+            OtpToken token = OtpToken.builder()
+                    .identifier(validIdentifier)
+                    .code(otp)
+                    .purpose(storagePurpose)
+                    .status(OtpStatus.ACTIVE)
+                    .createdAt(now)
+                    .expiresAt(now.plus(OTP_TTL))
+                    .attempts(0)
+                    .maxAttempts(MAX_ATTEMPTS)
+                    .build();
 
-                OtpToken token = OtpToken.builder().identifier(validIdentifier).code(otp)
-                        .purpose(OtpPurpose.REGISTRATION).status(OtpStatus.ACTIVE).createdAt(now)
-                        .expiresAt(now.plus(OTP_TTL)).attempts(0).maxAttempts(MAX_ATTEMPTS).build();
+            repo.save(token);
 
-                repo.save(token);
-                return new SmsResponse(true, "SMS sent successfully", "OTP_SENT");
-            }
+            return new SmsResponse(
+                    true,
+                    "SMS sent successfully",
+                    "OTP_SENT");
+
         } catch (ResourceAccessException e) {
-            return new SmsResponse(false, "SMS gateway not reachable", "GATEWAY_DOWN");
+
+            logger.error("SMS gateway is not reachable.", e);
+
+            return new SmsResponse(
+                    false,
+                    "SMS gateway not reachable",
+                    "GATEWAY_DOWN");
 
         } catch (HttpStatusCodeException e) {
-            return new SmsResponse(false, "SMS gateway error: " + e.getStatusCode(), "GATEWAY_ERROR");
+
+            logger.error("SMS gateway returned an error.", e);
+
+            return new SmsResponse(
+                    false,
+                    "SMS gateway error: " + e.getStatusCode(),
+                    "GATEWAY_ERROR");
 
         } catch (Exception e) {
-            return new SmsResponse(false, "Failed to send otp", "UNKNOWN_ERROR");
+
+            logger.error("Failed to send OTP.", e);
+
+            return new SmsResponse(
+                    false,
+                    "Failed to send OTP",
+                    "UNKNOWN_ERROR");
         }
     }
 
     @Override
     @Transactional
-
     public boolean verifyOtp(OTPRequestDTO otpDTO) {
-        // ✅ STEP 1: Correct validation
-        if (!Validator.isMobile(otpDTO.getPhoneNumber()) || !Validator.isCountryCode(otpDTO.getCountryCode())) {
-            throw new InvalidIdentifierException("Invalid mobile number.");
+
+        if (otpDTO == null || otpDTO.getPurpose() == null) {
+            throw new IllegalArgumentException("OTP purpose is required.");
         }
 
-        // ✅ Normalize identifier (IMPORTANT)
-        String identifier = otpDTO.getCountryCode().trim() + otpDTO.getPhoneNumber().trim();
-        // ✅ STEP 2: Fetch latest OTP (remove ACTIVE filter)
-        Optional<OtpToken> opt = repo.findTopByIdentifierAndPurposeOrderByCreatedAtDesc(identifier,
-                OtpPurpose.REGISTRATION);
+        if (!Validator.isMobile(otpDTO.getPhoneNumber())
+                || !Validator.isCountryCode(otpDTO.getCountryCode())) {
+
+            throw new InvalidIdentifierException(
+                    "Invalid mobile number.");
+        }
+
+        String identifier =
+                otpDTO.getCountryCode().trim()
+                + otpDTO.getPhoneNumber().trim();
+
+        OtpPurpose verificationPurpose =
+                getStoragePurpose(otpDTO.getPurpose());
+
+        Optional<OtpToken> opt =
+                repo.findTopByIdentifierAndPurposeOrderByCreatedAtDesc(
+                        identifier,
+                        verificationPurpose);
 
         if (opt.isEmpty()) {
-            System.out.println("❌ STEP 2 FAILED: No OTP found");
             return false;
         }
 
-        System.out.println("✅ STEP 2 PASSED: OTP record found");
+        OtpToken token = opt.get();
 
-        OtpToken t = opt.get();
-
-        // ✅ STEP 4: Handle already used
-        if (t.getStatus() == OtpStatus.CONSUMED) {
+        if (token.getStatus() != OtpStatus.ACTIVE) {
             return false;
         }
 
-        // ✅ STEP 5: Expired check
-        if (Instant.now().isAfter(t.getExpiresAt())) {
-            t.setStatus(OtpStatus.EXPIRED);
-            repo.save(t);
+        Instant now = Instant.now();
+
+        if (now.isAfter(token.getExpiresAt())) {
+            token.setStatus(OtpStatus.EXPIRED);
+            repo.save(token);
             return false;
         }
 
-        // ✅ STEP 6: Attempts check
-        if (t.getAttempts() >= t.getMaxAttempts()) {
-            t.setStatus(OtpStatus.BLOCKED);
-            repo.save(t);
+        if (token.getAttempts() >= token.getMaxAttempts()) {
+            token.setStatus(OtpStatus.BLOCKED);
+            repo.save(token);
             return false;
         }
 
-        // ✅ STEP 7: Compare OTP
-        String userOtp = otpDTO.getOtp() != null ? otpDTO.getOtp().trim() : "";
+        String userOtp =
+                otpDTO.getOtp() != null
+                        ? otpDTO.getOtp().trim()
+                        : "";
 
-        if (t.getCode().equals(userOtp)) {
+        if (token.getCode().equals(userOtp)) {
 
-            t.setStatus(OtpStatus.CONSUMED);
-            t.setConsumedAt(Instant.now());
-            repo.save(t);
+            token.setStatus(OtpStatus.CONSUMED);
+            token.setConsumedAt(now);
+
+            repo.save(token);
 
             return true;
-
-        } else {
-
-            t.setAttempts(t.getAttempts() + 1);
-
-            if (t.getAttempts() >= t.getMaxAttempts()) {
-                t.setStatus(OtpStatus.BLOCKED);
-            }
-
-            repo.save(t);
-            return false;
         }
+
+        token.setAttempts(token.getAttempts() + 1);
+
+        if (token.getAttempts() >= token.getMaxAttempts()) {
+            token.setStatus(OtpStatus.BLOCKED);
+        }
+
+        repo.save(token);
+
+        return false;
     }
 
     @Override
     @Transactional
     public void clearOtp(String mobile) {
-        String m = normalizeMobile(mobile);
-        repo.findByIdentifierAndPurposeAndStatus(m, OtpPurpose.APPLICANT_LOGIN, OtpStatus.ACTIVE)
-                .forEach(t -> t.setStatus(OtpStatus.EXPIRED));
+
+        String normalizedMobile = normalizeMobile(mobile);
+
+        repo.findByIdentifierAndPurposeAndStatus(
+                normalizedMobile,
+                OtpPurpose.APPLICANT_LOGIN,
+                OtpStatus.ACTIVE)
+                .forEach(token -> token.setStatus(OtpStatus.EXPIRED));
     }
 
-    @Scheduled(cron = "0 0 * * * *") // hourly
+    @Scheduled(cron = "0 0 * * * *")
     @Transactional
     public void cleanupExpired() {
-        repo.deleteByStatusAndExpiresAtBefore(OtpStatus.EXPIRED, Instant.now().minus(Duration.ofDays(1)));
+
+        repo.deleteByStatusAndExpiresAtBefore(
+                OtpStatus.EXPIRED,
+                Instant.now().minus(Duration.ofDays(1)));
     }
 
     private static String generate6() {
-        int n = RNG.nextInt(900_000) + 100_000;
-        return Integer.toString(n);
+
+        int number = RNG.nextInt(900_000) + 100_000;
+
+        return Integer.toString(number);
     }
 
-    private static String normalizeMobile(String s) {
-        if (s == null)
+    private static String normalizeMobile(String value) {
+
+        if (value == null) {
             return "";
-        String digits = s.replaceAll("\\D", "");
-        return digits.length() > 10 ? digits.substring(digits.length() - 10) : digits; // e.g., IN last 10
+        }
+
+        String digits = value.replaceAll("\\D", "");
+
+        return digits.length() > 10
+                ? digits.substring(digits.length() - 10)
+                : digits;
     }
 }
