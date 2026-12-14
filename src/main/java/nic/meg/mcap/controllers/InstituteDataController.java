@@ -423,33 +423,66 @@ public class InstituteDataController {
         }
     }
 
-    @PostMapping("/{allotmentId}/documents/upload")
-    @ResponseBody
-    public ResponseEntity<?> uploadDocumentByInstitute(@PathVariable Long allotmentId,
-                                                       @RequestParam("documentFile") org.springframework.web.multipart.MultipartFile file,
-                                                       @RequestParam("documentType") String documentType, Authentication auth) {
-        try {
-            Application application = resolveApplicationForInstitute(allotmentId, auth);
-            String applicantNo = application.getApplicant().getApplicantNo();
-            Document savedDoc = documentService.saveDocument(
-        file,
-        applicantNo,
-        documentType
-);
-            logger.info("Institute user {} replaced document '{}' for applicant {} via allotment {}",
-                    auth.getName(), documentType, applicantNo, allotmentId);
-            return ResponseEntity.ok(Map.of("message", "Document uploaded successfully.",
-                    "documentId", savedDoc.getId(), "fileName", savedDoc.getFileName()));
-        } catch (jakarta.persistence.EntityNotFoundException e) {
-            return ResponseEntity.status(404).body(Map.of("message", "Requested record not found."));
-        } catch (SecurityException e) {
-            return ResponseEntity.status(403).body(Map.of("message", "You are not authorized to edit this applicant."));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
-        } catch (Exception e) {
-            logger.error("Failed to upload document for allotment {}", allotmentId, e);
-            return ResponseEntity.internalServerError().body(Map.of("message",
-                    "The server could not process your file upload. Please ensure the file is not corrupt and try again."));
-        }
+
+@PostMapping("/{allotmentId}/documents/upload")
+@ResponseBody
+public ResponseEntity<?> uploadDocumentByInstitute(
+        @PathVariable Long allotmentId,
+        @RequestParam("documentFile") org.springframework.web.multipart.MultipartFile file,
+        @RequestParam("documentType") String documentType,
+        Authentication auth) {
+
+    try {
+        Application application =
+                resolveApplicationForInstitute(allotmentId, auth);
+
+        String applicantNo =
+                application.getApplicant().getApplicantNo();
+
+        Long applicationId = application.getApplicationId();
+
+        Document savedDoc = documentService.saveDocument(
+                file,
+                applicantNo,
+                documentType,
+                applicationId
+        );
+
+        logger.info(
+                "Institute user {} replaced document '{}' for applicant {} via allotment {}",
+                auth.getName(), documentType, applicantNo, allotmentId
+        );
+
+        return ResponseEntity.ok(Map.of(
+                "message", "Document uploaded successfully.",
+                "documentId", savedDoc.getId(),
+                "fileName", savedDoc.getFileName()
+        ));
+
+    } catch (jakarta.persistence.EntityNotFoundException e) {
+        return ResponseEntity.status(404)
+                .body(Map.of("message", "Requested record not found."));
+
+    } catch (SecurityException e) {
+        return ResponseEntity.status(403)
+                .body(Map.of("message",
+                        "You are not authorized to edit this applicant."));
+
+    } catch (IllegalArgumentException e) {
+        return ResponseEntity.badRequest()
+                .body(Map.of("message", e.getMessage()));
+
+    } catch (Exception e) {
+        logger.error(
+                "Failed to upload document for allotment {}",
+                allotmentId, e
+        );
+
+        return ResponseEntity.internalServerError()
+                .body(Map.of(
+                        "message",
+                        "The server could not process your file upload."
+                ));
     }
+        }
 }
