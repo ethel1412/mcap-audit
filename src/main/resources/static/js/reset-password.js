@@ -1,3 +1,4 @@
+
 document.addEventListener("DOMContentLoaded", () => {
 
     const messageBox = document.getElementById("messageBox");
@@ -18,13 +19,11 @@ document.addEventListener("DOMContentLoaded", () => {
         document.querySelector('meta[name="_csrf_header"]')?.content;
 
     function showMessage(message, type = "danger") {
-
         messageBox.textContent = message;
         messageBox.className = `alert alert-${type}`;
     }
 
     function hideMessage() {
-
         messageBox.textContent = "";
         messageBox.className = "alert d-none";
     }
@@ -57,11 +56,14 @@ document.addEventListener("DOMContentLoaded", () => {
         return result;
     }
 
+    // LOAD CAPTCHA
     async function loadCaptcha(imageElement) {
 
         try {
 
-            const headers = {};
+            const headers = {
+                "Content-Type": "application/x-www-form-urlencoded"
+            };
 
             if (csrfToken && csrfHeader) {
                 headers[csrfHeader] = csrfToken;
@@ -70,7 +72,8 @@ document.addEventListener("DOMContentLoaded", () => {
             const response = await fetch("/captcha/get-captcha", {
                 method: "POST",
                 credentials: "same-origin",
-                headers: headers
+                headers: headers,
+                body: new URLSearchParams({})
             });
 
             if (!response.ok) {
