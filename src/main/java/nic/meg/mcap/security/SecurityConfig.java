@@ -330,6 +330,12 @@ public class SecurityConfig {
                                 "/captcha/form-data")
                         .permitAll()
 
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/reset-password/request-otp",
+                                "/reset-password/verify-otp",
+                                "/reset-password/complete")
+                        .permitAll()
                         .requestMatchers("/force-change-password")
                         .hasRole("INSTITUTE")
 
