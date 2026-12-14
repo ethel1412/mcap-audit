@@ -2,15 +2,9 @@
 document.addEventListener("DOMContentLoaded", () => {
 
     const messageBox = document.getElementById("messageBox");
-
-    const identitySection =
-        document.getElementById("identitySection");
-
-    const otpSection =
-        document.getElementById("otpSection");
-
-    const passwordSection =
-        document.getElementById("passwordSection");
+    const identitySection = document.getElementById("identitySection");
+    const otpSection = document.getElementById("otpSection");
+    const passwordSection = document.getElementById("passwordSection");
 
     const csrfToken =
         document.querySelector('meta[name="_csrf"]')?.content;
@@ -41,7 +35,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const response = await fetch(url, {
             method: "POST",
             credentials: "same-origin",
-            headers: headers,
+            headers,
             body: JSON.stringify(data)
         });
 
@@ -54,6 +48,34 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         return result;
+    }
+
+    /*
+     * Encrypt using the same JSEncrypt RSA mechanism
+     * already used by applicant registration.
+     */
+    async function encryptPassword(password) {
+
+        if (!password) {
+            throw new Error("Password is required.");
+        }
+
+        if (typeof JSEncrypt === "undefined") {
+            throw new Error("Password encryption library is unavailable.");
+        }
+
+        const publicKey = await getPublicKey();
+
+        const encryptor = new JSEncrypt();
+        encryptor.setPublicKey(publicKey);
+
+        const encryptedPassword = encryptor.encrypt(password);
+
+        if (!encryptedPassword) {
+            throw new Error("Unable to encrypt password. Please try again.");
+        }
+
+        return encryptedPassword;
     }
 
     // LOAD CAPTCHA
@@ -72,7 +94,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const response = await fetch("/captcha/get-captcha", {
                 method: "POST",
                 credentials: "same-origin",
-                headers: headers,
+                headers,
                 body: new URLSearchParams({})
             });
 
@@ -86,7 +108,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 `data:image/png;base64,${base64.trim()}`;
 
         } catch (error) {
-
             showMessage(error.message);
         }
     }
@@ -132,10 +153,10 @@ document.addEventListener("DOMContentLoaded", () => {
                     document.getElementById("captcha").value.trim()
             };
 
-            if (!data.firstName
-                    || !data.dateOfBirth
-                    || !data.phoneNumber
-                    || !data.captcha) {
+            if (!data.firstName ||
+                !data.dateOfBirth ||
+                !data.phoneNumber ||
+                !data.captcha) {
 
                 showMessage("Please complete all required fields.");
                 return;
@@ -171,7 +192,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 await loadCaptcha(captchaImage);
 
             } finally {
-
                 button.disabled = false;
             }
         });
@@ -189,13 +209,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 document.getElementById("otpCaptcha").value.trim();
 
             if (!/^\d{6}$/.test(otp)) {
-
                 showMessage("Enter a valid six-digit OTP.");
                 return;
             }
 
             if (!captcha) {
-
                 showMessage("Please enter the CAPTCHA.");
                 return;
             }
@@ -210,8 +228,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 await postJson(
                     "/reset-password/verify-otp",
                     {
-                        otp: otp,
-                        captcha: captcha
+                        otp,
+                        captcha
                     }
                 );
 
@@ -232,7 +250,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 await loadCaptcha(otpCaptchaImage);
 
             } finally {
-
                 button.disabled = false;
             }
         });
@@ -253,16 +270,13 @@ document.addEventListener("DOMContentLoaded", () => {
                 /^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])(?=.*[!@#$%^&*()_\-=\\[\]{}|;:,.<>?])(?=\S+$).{8,50}$/;
 
             if (!passwordRegex.test(newPassword)) {
-
                 showMessage(
                     "Password must be 8–50 characters and contain uppercase, lowercase, number, special character, and no spaces."
                 );
-
                 return;
             }
 
             if (newPassword !== confirmPassword) {
-
                 showMessage("Passwords do not match.");
                 return;
             }
@@ -274,15 +288,25 @@ document.addEventListener("DOMContentLoaded", () => {
 
             try {
 
+                // Encrypt both password values before transmission.
+                const encryptedNewPassword =
+                    await encryptPassword(newPassword);
+
+                const encryptedConfirmPassword =
+                    await encryptPassword(confirmPassword);
+
                 const result = await postJson(
                     "/reset-password/complete",
                     {
-                        newPassword: newPassword,
-                        confirmPassword: confirmPassword
+                        newPassword: encryptedNewPassword,
+                        confirmPassword: encryptedConfirmPassword
                     }
                 );
 
                 showMessage(result.message, "success");
+
+                document.getElementById("newPassword").value = "";
+                document.getElementById("confirmPassword").value = "";
 
                 setTimeout(() => {
                     window.location.href = "/login";
@@ -291,7 +315,6 @@ document.addEventListener("DOMContentLoaded", () => {
             } catch (error) {
 
                 showMessage(error.message);
-
                 button.disabled = false;
             }
         });

@@ -1,9 +1,9 @@
+
 document.addEventListener('DOMContentLoaded', function () {
 
     const form = document.getElementById('createUserForm');
     if (!form) return;
 
-    // Department toggle
     const ownerType = document.getElementById('orgOwnerType');
     const departmentDiv = document.getElementById('departmentDiv');
     const department = document.getElementById('allottedDepartmentId');
@@ -26,43 +26,94 @@ document.addEventListener('DOMContentLoaded', function () {
         toggleDepartment();
     }
 
+    async function encryptPassword(password) {
+
+        if (typeof JSEncrypt === 'undefined') {
+            throw new Error("Password encryption library is unavailable.");
+        }
+
+        const publicKey = await getPublicKey();
+
+        const encryptor = new JSEncrypt();
+        encryptor.setPublicKey(publicKey);
+
+        const encryptedPassword = encryptor.encrypt(password);
+
+        if (!encryptedPassword) {
+            throw new Error("Unable to encrypt password.");
+        }
+
+        return encryptedPassword;
+    }
+
     form.addEventListener('submit', async function (e) {
+
         e.preventDefault();
 
-        // Remove old validation states
-        form.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+        form.querySelectorAll('.is-invalid')
+            .forEach(el => el.classList.remove('is-invalid'));
 
-        // HTML5 validation
         if (!form.checkValidity()) {
-            form.querySelectorAll(':invalid').forEach(el => el.classList.add('is-invalid'));
+            form.querySelectorAll(':invalid')
+                .forEach(el => el.classList.add('is-invalid'));
             return;
         }
 
-        // Confirm password validation
-        const passwordField = document.getElementById('password');
-        const confirmField = document.getElementById('confirmPassword');
+        const passwordField =
+            document.getElementById('password');
 
-        if (passwordField && confirmField && passwordField.value !== confirmField.value) {
+        const confirmField =
+            document.getElementById('confirmPassword');
+
+        if (passwordField && confirmField &&
+            passwordField.value !== confirmField.value) {
+
             confirmField.classList.add('is-invalid');
-            confirmField.nextElementSibling.textContent = "Passwords do not match.";
+
+            const feedback = confirmField.nextElementSibling;
+
+            if (feedback) {
+                feedback.textContent = "Passwords do not match.";
+            }
+
             return;
         }
 
-        // Convert form to JSON
+        const password = passwordField.value;
+
         const data = formToJSON(form);
 
-        // Remove confirm password before sending
+        // Do not transmit the confirmation field.
         delete data.confirmPassword;
+
+        const submitButton =
+            document.getElementById('createBtn');
+
+        submitButton.disabled = true;
 
         try {
 
-            const res = await axios.post('/user-management/data/create-user', data, {
-                headers: {
-                    'Content-Type': 'application/json'
-                }
-            });
+            // Encrypt password before sending to the backend.
+            data.password = await encryptPassword(password);
 
-            showAlert('success', extractMessage(res.data, 'User created successfully.'));
+            const res = await axios.post(
+                '/user-management/data/create-user',
+                data,
+                {
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                }
+            );
+
+            showAlert(
+                'success',
+                extractMessage(
+                    res.data,
+                    'User created successfully.'
+                )
+            );
+
             form.reset();
             toggleDepartment();
 
@@ -79,7 +130,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (typeof error === 'string') {
                         msg = error;
                     } else if (error && typeof error === 'object') {
-                        msg = error.message || error.defaultMessage || JSON.stringify(error);
+                        msg = error.message ||
+                            error.defaultMessage ||
+                            JSON.stringify(error);
                     }
 
                     if (!msg) return;
@@ -98,13 +151,15 @@ document.addEventListener('DOMContentLoaded', function () {
                     else if (lower.includes('orgownertype')) {
                         markInvalid('orgOwnerType', msg);
                     }
-                    else if (lower.includes('allotteddepartment') || lower.includes('department')) {
+                    else if (
+                        lower.includes('allotteddepartment') ||
+                        lower.includes('department')
+                    ) {
                         markInvalid('allottedDepartmentId', msg);
                     }
                     else {
                         showAlert('danger', msg);
                     }
-
                 });
 
             } else {
@@ -116,26 +171,28 @@ document.addEventListener('DOMContentLoaded', function () {
                         'Failed to create user.'
                     )
                 );
-
             }
 
+        } finally {
+            submitButton.disabled = false;
         }
-
     });
 
     function markInvalid(fieldId, message) {
 
         const input = document.getElementById(fieldId);
-
         if (!input) return;
 
         input.classList.add('is-invalid');
 
         let feedback = input.nextElementSibling;
 
-        if (!feedback || !feedback.classList.contains('invalid-feedback')) {
+        if (!feedback ||
+            !feedback.classList.contains('invalid-feedback')) {
+
             feedback = document.createElement('div');
             feedback.className = 'invalid-feedback';
+
             input.insertAdjacentElement('afterend', feedback);
         }
 
@@ -148,7 +205,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (typeof data === 'string') return data;
 
-        if (typeof data.message === 'string' && data.message.trim()) {
+        if (typeof data.message === 'string' &&
+            data.message.trim()) {
             return data.message;
         }
 
@@ -156,7 +214,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return data.errors
                 .map(e => typeof e === 'string' ? e : e.message || '')
                 .filter(Boolean)
-                .join('<br>');
+                .join('\n');
         }
 
         try {
@@ -169,15 +227,23 @@ document.addEventListener('DOMContentLoaded', function () {
     function showAlert(type, message) {
 
         const box = document.getElementById('alert-box');
-
         if (!box) return;
 
-        box.innerHTML = `
-            <div class="alert alert-${type} alert-dismissible fade show" role="alert">
-                ${message}
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            </div>
-        `;
-    }
+        box.textContent = '';
 
+        const alert = document.createElement('div');
+        alert.className =
+            `alert alert-${type} alert-dismissible fade show`;
+        alert.setAttribute('role', 'alert');
+
+        alert.appendChild(document.createTextNode(message));
+
+        const closeButton = document.createElement('button');
+        closeButton.type = 'button';
+        closeButton.className = 'btn-close';
+        closeButton.setAttribute('data-bs-dismiss', 'alert');
+
+        alert.appendChild(closeButton);
+        box.appendChild(alert);
+    }
 });

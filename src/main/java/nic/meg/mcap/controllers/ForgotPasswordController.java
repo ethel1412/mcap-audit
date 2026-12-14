@@ -1,3 +1,4 @@
+
 package nic.meg.mcap.controllers;
 
 import java.time.Instant;
@@ -24,6 +25,7 @@ import nic.meg.mcap.repositories.ApplicantRepository;
 import nic.meg.mcap.repositories.UserRepository;
 import nic.meg.mcap.services.OtpService;
 import nic.meg.mcap.utils.SecurityConstants;
+import nic.meg.mcap.utils.RSAUtil;
 
 @RestController
 @RequestMapping("/reset-password")
@@ -50,17 +52,20 @@ public class ForgotPasswordController {
     private final UserRepository userRepository;
     private final OtpService otpService;
     private final PasswordEncoder passwordEncoder;
+    private final RSAUtil rsaUtil;
 
     public ForgotPasswordController(
             ApplicantRepository applicantRepository,
             UserRepository userRepository,
             OtpService otpService,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            RSAUtil rsaUtil) {
 
         this.applicantRepository = applicantRepository;
         this.userRepository = userRepository;
         this.otpService = otpService;
         this.passwordEncoder = passwordEncoder;
+        this.rsaUtil = rsaUtil;
     }
 
     @PostMapping("/request-otp")
@@ -167,8 +172,8 @@ public class ForgotPasswordController {
                                 "message", "Unable to send OTP. Please try again later."));
             }
 
-            session.removeAttribute(VERIFIED_USER);
-            session.removeAttribute(VERIFIED_AT);
+            // Clear any previous password-reset verification.
+            clearResetSession(session);
 
             session.setAttribute(PENDING_USER, user.getUserId());
             session.setAttribute(RESET_PHONE, registeredPhone);
@@ -311,8 +316,35 @@ public class ForgotPasswordController {
                             "message", "Password reset verification expired. Please start again."));
         }
 
-        String newPassword = body.get("newPassword");
-        String confirmPassword = body.get("confirmPassword");
+        // Receive RSA-encrypted password values.
+        String encryptedNewPassword = body.get("newPassword");
+        String encryptedConfirmPassword = body.get("confirmPassword");
+
+        if (encryptedNewPassword == null
+                || encryptedConfirmPassword == null
+                || encryptedNewPassword.isBlank()
+                || encryptedConfirmPassword.isBlank()) {
+
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", "Both password fields are required."));
+        }
+
+        // Decrypt passwords before comparison and validation.
+        String newPassword;
+        String confirmPassword;
+
+        try {
+
+            newPassword = rsaUtil.decrypt(encryptedNewPassword);
+            confirmPassword = rsaUtil.decrypt(encryptedConfirmPassword);
+
+        } catch (Exception e) {
+
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", "Unable to process the password. Please try again."));
+        }
 
         if (newPassword == null
                 || confirmPassword == null
@@ -323,6 +355,7 @@ public class ForgotPasswordController {
                     "message", "Passwords do not match."));
         }
 
+        // Validate the decrypted plaintext password.
         if (!newPassword.matches(SecurityConstants.PASSWORD_REGEX)) {
             return ResponseEntity.badRequest().body(Map.of(
                     "success", false,
@@ -344,11 +377,13 @@ public class ForgotPasswordController {
                     "message", "User account could not be found."));
         }
 
+        // Store only the BCrypt hash, never the plaintext password.
         user.setPassword(passwordEncoder.encode(newPassword));
         user.setPasswordChangeRequired(false);
 
         userRepository.save(user);
 
+        // Consume the verified reset session after successful reset.
         clearResetSession(session);
 
         return ResponseEntity.ok(Map.of(

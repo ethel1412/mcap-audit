@@ -42,6 +42,7 @@ import nic.meg.mcap.dto.response.UserResponse;
 import nic.meg.mcap.dto.response.UserResponseByCode;
 import nic.meg.mcap.entities.User;
 import nic.meg.mcap.services.UserService;
+import nic.meg.mcap.utils.RSAUtil;
 
 @RestController
 @PreAuthorize("hasAnyRole('ADMIN','SUPERADMIN')")
@@ -52,6 +53,9 @@ public class UserDataController {
 	@Autowired
 	private UserService userService;
 	
+	@Autowired
+	private RSAUtil rsaUtil;
+
 	@JsonIgnoreProperties(ignoreUnknown = false)
 	public record UserCodeRequest(
 
@@ -67,26 +71,77 @@ public class UserDataController {
 	) {
 	}
 
-	@PostMapping("/create-user")
-	@ResponseBody
-	public ResponseEntity<?> createUser(@Valid @RequestBody UserDTO userDTO) {
+@PostMapping("/create-user")
+@ResponseBody
+public ResponseEntity<?> createUser(@Valid @RequestBody UserDTO userDTO) {
 
-		Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
-		Set<ConstraintViolation<UserDTO>> violations = validator.validate(userDTO);
+    Validator validator =
+            Validation.buildDefaultValidatorFactory().getValidator();
 
-		if (!violations.isEmpty()) {
-			List<String> errors = violations.stream().map(ConstraintViolation::getMessage).collect(Collectors.toList());
-			return ResponseEntity.badRequest().body(Map.of("errors", errors));
-		}
+    Set<ConstraintViolation<UserDTO>> violations =
+            validator.validate(userDTO);
 
-		User created = userService.createUser(userDTO);
-		if (created == null) {
-			return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-					.body(Map.of("errors", List.of("User could not be created.")));
-		}
+    if (!violations.isEmpty()) {
+        List<String> errors = violations.stream()
+                .map(ConstraintViolation::getMessage)
+                .collect(Collectors.toList());
 
-		return ResponseEntity.ok(Map.of("message", "User created successfully."));
-	}
+        return ResponseEntity.badRequest()
+                .body(Map.of("errors", errors));
+    }
+
+    try {
+
+        if (userDTO.getPassword() == null
+                || userDTO.getPassword().isBlank()) {
+
+            return ResponseEntity.badRequest()
+                    .body(Map.of(
+                            "errors",
+                            List.of("Password is required.")
+                    ));
+        }
+
+        // Decrypt the RSA-encrypted password.
+        String decryptedPassword =
+                rsaUtil.decrypt(userDTO.getPassword());
+
+        // Pass plaintext to UserService.
+        // UserServiceImpl will validate and BCrypt-hash it.
+        userDTO.setPassword(decryptedPassword);
+
+        User created = userService.createUser(userDTO);
+
+        if (created == null) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of(
+                            "errors",
+                            List.of("User could not be created.")
+                    ));
+        }
+
+        return ResponseEntity.ok(Map.of(
+                "message",
+                "User created successfully."
+        ));
+
+    } catch (IllegalArgumentException e) {
+
+        return ResponseEntity.badRequest()
+                .body(Map.of(
+                        "errors",
+                        List.of("Invalid password encryption data.")
+                ));
+
+    } catch (Exception e) {
+
+        return ResponseEntity.badRequest()
+                .body(Map.of(
+                        "errors",
+                        List.of("Unable to process the password.")
+                ));
+    }
+}
 
 	@GetMapping("/get-users")
 	public ResponseEntity<PagedResponse<UserResponse>> getListUsers(
