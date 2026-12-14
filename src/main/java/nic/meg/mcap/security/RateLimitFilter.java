@@ -1,74 +1,161 @@
+
 package nic.meg.mcap.security;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 public class RateLimitFilter extends OncePerRequestFilter {
 
-    private static final int  MAX_REQUESTS = 10;
-    private static final long WINDOW_MS    = 60_000L;
+    private static final long WINDOW_MS = 60_000L;
 
-    private static final List<String> RATE_LIMITED_URIS = Arrays.asList(
-            "/institute-form",
-            "/submit",
-            "/login",
-            "/register",
-            "/forgot-password",
-            "/captcha/get-captcha"
-    );
+    private static final String RATE_LIMIT_MESSAGE =
+            "Too many requests. Please wait before trying again.";
 
-    private final Map<String, long[]> ipCounters = new ConcurrentHashMap<>();
+    /*
+     * Limits are applied independently per IP address and endpoint.
+     *
+     * Password reset:
+     * request-otp  : 5 requests/minute
+     * verify-otp   : 10 requests/minute
+     * complete     : 5 requests/minute
+     *
+     * Existing routes retain their 10 requests/minute limit.
+     */
+    private static final Map<String, Integer> ENDPOINT_LIMITS =
+            Map.ofEntries(
+                    Map.entry("/institute-form", 10),
+                    Map.entry("/submit", 10),
+                    Map.entry("/login", 10),
+                    Map.entry("/register", 10),
+                    Map.entry("/forgot-password", 10),
+                    Map.entry("/captcha/get-captcha", 10),
+
+                    Map.entry("/reset-password/request-otp", 5),
+                    Map.entry("/reset-password/verify-otp", 10),
+                    Map.entry("/reset-password/complete", 5)
+            );
+
+    /*
+     * Key format:
+     * client IP + endpoint
+     *
+     * Value:
+     * [request count, window start time]
+     */
+    private final Map<String, long[]> requestCounters =
+            new ConcurrentHashMap<>();
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request,
-                                    HttpServletResponse response,
-                                    FilterChain filterChain)
+    protected void doFilterInternal(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain filterChain)
             throws ServletException, IOException {
 
-        String uri = request.getRequestURI();
-        boolean isLimited = RATE_LIMITED_URIS.stream().anyMatch(uri::endsWith);
+        String endpoint = getApplicationPath(request);
 
-        if (isLimited) {
-            String ip  = getClientIp(request);
-            long   now = System.currentTimeMillis();
+        Integer maxRequests = ENDPOINT_LIMITS.get(endpoint);
 
-            ipCounters.compute(ip, (k, v) -> {
-                if (v == null || (now - v[1]) > WINDOW_MS) {
-                    return new long[]{1, now};
-                }
-                v[0]++;
-                return v;
-            });
+        // Endpoint is not configured for rate limiting.
+        if (maxRequests == null) {
+            filterChain.doFilter(request, response);
+            return;
+        }
 
-            long[] counter = ipCounters.get(ip);
-            if (counter != null && counter[0] > MAX_REQUESTS) {
-                response.setStatus(429);
-                response.setContentType("text/plain;charset=UTF-8");
-                response.getWriter().write(
-                        "Too many requests. Please wait a moment before trying again.");
-                return;
-            }
+        String clientIp = getClientIp(request);
+
+        String counterKey = clientIp + "|" + endpoint;
+
+        long now = System.currentTimeMillis();
+
+        /*
+         * ConcurrentHashMap.compute() makes the counter update atomic
+         * for a particular IP and endpoint.
+         */
+        long[] counter = requestCounters.compute(
+                counterKey,
+                (key, current) -> {
+
+                    if (current == null
+                            || now - current[1] >= WINDOW_MS) {
+
+                        return new long[]{1, now};
+                    }
+
+                    return new long[]{
+                            current[0] + 1,
+                            current[1]
+                    };
+                });
+
+        if (counter[0] > maxRequests) {
+
+            response.setStatus(429);
+
+            response.setContentType("application/json");
+            response.setCharacterEncoding("UTF-8");
+            response.setHeader("Cache-Control", "no-store");
+
+            response.getWriter().write(
+                    "{\"success\":false,\"message\":\""
+                            + RATE_LIMIT_MESSAGE
+                            + "\"}"
+            );
+
+            return;
         }
 
         filterChain.doFilter(request, response);
     }
 
-    private String getClientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
+    /**
+     * Returns the request path without the application's context path.
+     *
+     * Example:
+     * /mcap/reset-password/request-otp
+     * becomes:
+     * /reset-password/request-otp
+     */
+    private String getApplicationPath(HttpServletRequest request) {
+
+        String requestUri = request.getRequestURI();
+        String contextPath = request.getContextPath();
+
+        if (contextPath != null
+                && !contextPath.isEmpty()
+                && requestUri.startsWith(contextPath)) {
+
+            requestUri = requestUri.substring(contextPath.length());
         }
-        return request.getRemoteAddr();
+
+        return requestUri;
+    }
+
+    /**
+     * Uses the servlet container's remote address.
+     *
+     * X-Forwarded-For is deliberately not trusted here because
+     * clients can spoof it unless the reverse proxy is configured
+     * to overwrite and securely control that header.
+     */
+    private String getClientIp(HttpServletRequest request) {
+
+        String remoteAddress = request.getRemoteAddr();
+
+        if (remoteAddress == null || remoteAddress.isBlank()) {
+            return "UNKNOWN";
+        }
+
+        return remoteAddress;
     }
 }
