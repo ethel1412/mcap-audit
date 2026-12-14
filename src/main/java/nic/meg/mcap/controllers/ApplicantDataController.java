@@ -291,28 +291,69 @@ public class ApplicantDataController {
         }
     }
 
+
     @PostMapping("/documents/upload")
     @ResponseBody
-    public ResponseEntity<?> uploadDocument(@RequestParam("documentFile") MultipartFile file,
-                                            @RequestParam("documentType") String documentType,
-                                            @RequestParam("applicationId") Long applicationId,
-                                            Authentication auth) {
-        String applicantNo = auth.getName();
-        try {
-            ResponseEntity<?> lockResponse = checkApplicationEditable(applicationId, applicantNo);
-            if (lockResponse != null) return lockResponse;
+    public ResponseEntity<?> uploadDocument(
+            @RequestParam("documentFile") MultipartFile file,
+            @RequestParam("documentType") String documentType,
+            @RequestParam("applicationId") Long applicationId,
+            Authentication auth) {
 
-            Document savedDoc = documentService.saveDocument(file, applicantNo, documentType);
+        if (auth == null || !auth.isAuthenticated()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Authentication required."));
+        }
+
+        String applicantNo = auth.getName();
+
+        try {
+            ResponseEntity<?> lockResponse =
+                    checkApplicationEditable(applicationId, applicantNo);
+
+            if (lockResponse != null) {
+                return lockResponse;
+            }
+
+            Document savedDoc = documentService.saveDocument(
+                    file,
+                    applicantNo,
+                    documentType,
+                    applicationId);
+
             Map<String, Object> responseData = new HashMap<>();
             responseData.put("message", "File uploaded successfully.");
             responseData.put("documentId", savedDoc.getId());
             responseData.put("fileName", savedDoc.getFileName());
+
             return ResponseEntity.ok(responseData);
+
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", e.getMessage()));
+
+        } catch (SecurityException e) {
+
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", e.getMessage()));
+
+        } catch (EntityNotFoundException e) {
+
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("message", e.getMessage()));
+
         } catch (Exception e) {
-            return ResponseEntity.internalServerError().body(Map.of("message",
-                    "The server could not process your file upload. Please ensure the file is not corrupt and try again."));
+
+            logger.error(
+                    "Document upload failed for applicant {}",
+                    applicantNo,
+                    e);
+
+            return ResponseEntity.internalServerError()
+                    .body(Map.of(
+                            "message",
+                            "The server could not process your file upload."));
         }
     }
 

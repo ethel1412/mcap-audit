@@ -3,24 +3,67 @@ import { updateSidebarState } from './applicant.js';
 import { previewUploadedDocument } from './pdf.js';
 import { confirmWithOtp } from './otp-confirmation.js';
 
+
 function validateFile(file, input) {
-    const minSizeKB = parseInt(input.dataset.minSize, 10);
-    const maxSizeKB = parseInt(input.dataset.maxSize, 10);
-    const allowedTypes = (input.accept || '').split(',').map(t => t.trim().toLowerCase());
-    const fileSizeKB = file.size / 1024;
-    const fileExtension = '.' + file.name.split('.').pop().toLowerCase();
-    const fileMimeType = file.type.toLowerCase();
-    if (!allowedTypes.includes(fileExtension) && !allowedTypes.includes(fileMimeType)) {
-        return `Invalid file type. Please select one of: ${input.accept}.`;
+    const docType = input.dataset.docType;
+
+    const limits = {
+        Photo: {
+            extensions: ['jpg', 'jpeg', 'png'],
+            min: 10 * 1024,
+            max: 200 * 1024
+        },
+        Signature: {
+            extensions: ['jpg', 'jpeg'],
+            min: 4 * 1024,
+            max: 30 * 1024
+        }
+    };
+
+    const defaultLimits = {
+        extensions: ['pdf', 'jpg', 'jpeg', 'png'],
+        min: 10 * 1024,
+        max: 500 * 1024
+    };
+
+    const rule = limits[docType] || defaultLimits;
+
+    const filename = file.name || '';
+
+    if (filename.length > 120) {
+        return 'File name must not exceed 120 characters.';
     }
-    if (fileSizeKB < minSizeKB) {
-        return `File is too small. Minimum size is ${minSizeKB} KB.`;
+
+    if (filename.includes('/') ||
+        filename.includes('\\') ||
+        filename.includes('..') ||
+        /[\x00-\x1F\x7F]/.test(filename)) {
+        return 'Invalid file name.';
     }
-    if (fileSizeKB > maxSizeKB) {
-        return `File is too large. Maximum size is ${maxSizeKB} KB.`;
+
+    const parts = filename.split('.');
+
+    if (parts.length !== 2 || !parts[0] || !parts[1]) {
+        return 'Please use a file name with a single valid extension.';
     }
+
+    const extension = parts[1].toLowerCase();
+
+    if (!rule.extensions.includes(extension)) {
+        return `Invalid file type. Allowed: ${rule.extensions.join(', ')}.`;
+    }
+
+    if (file.size < rule.min) {
+        return `File is too small. Minimum size is ${Math.round(rule.min / 1024)} KB.`;
+    }
+
+    if (file.size > rule.max) {
+        return `File is too large. Maximum size is ${Math.round(rule.max / 1024)} KB.`;
+    }
+
     return null;
 }
+
 
 function renderPreview(file, previewBox) {
     const contentArea = previewBox.querySelector('.preview-content');

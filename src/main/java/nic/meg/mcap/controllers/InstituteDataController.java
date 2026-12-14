@@ -431,7 +431,11 @@ public class InstituteDataController {
         try {
             Application application = resolveApplicationForInstitute(allotmentId, auth);
             String applicantNo = application.getApplicant().getApplicantNo();
-            Document savedDoc = documentService.saveDocument(file, applicantNo, documentType);
+            Document savedDoc = documentService.saveDocument(
+        file,
+        applicantNo,
+        documentType
+);
             logger.info("Institute user {} replaced document '{}' for applicant {} via allotment {}",
                     auth.getName(), documentType, applicantNo, allotmentId);
             return ResponseEntity.ok(Map.of("message", "Document uploaded successfully.",

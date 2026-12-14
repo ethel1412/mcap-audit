@@ -1,161 +1,296 @@
+
 package nic.meg.mcap.utils;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+
+import javax.imageio.ImageIO;
 
 import org.springframework.web.multipart.MultipartFile;
 
-/**
- * Utility class for secure file upload validation.
- *
- * <p>
- * Addresses Fortify finding: "Often Misused: File Upload"
- * (ApplicantDataController.java:221)
- *
- * <p>
- * Three-layer defence:
- * <ol>
- * <li>File size — reject files above a configurable limit to prevent DoS / DB
- * bloat</li>
- * <li>Extension allowlist — reject filenames whose extension is not in the
- * permitted set</li>
- * <li>Magic-byte verification — read the first bytes of the actual file content
- * and compare against known signatures for allowed types, so a renamed
- * executable cannot bypass the extension check</li>
- * </ol>
- *
- * <p>
- * NOTE: Content-Type headers sent by the browser are intentionally NOT trusted
- * here because they can be freely spoofed by an attacker.
- */
 public final class FileUploadValidator {
 
-	// -------------------------------------------------------------------------
-	// Configuration constants
-	// -------------------------------------------------------------------------
+    public static final long KB = 1024L;
 
-	/** Maximum permitted file size in bytes (5 MB). */
-	public static final long MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024L;
+    private static final long PHOTO_MAX = 200 * KB;
+    private static final long SIGNATURE_MAX = 30 * KB;
+    private static final long OTHER_MAX = 500 * KB;
 
-	/** Allowed file extensions (lower-cased). */
-	private static final List<String> ALLOWED_EXTENSIONS = Arrays.asList("jpg", "jpeg", "png", "pdf");
+    private static final Set<String> IMAGE_EXTENSIONS =
+            Set.of("jpg", "jpeg", "png");
 
-	// -------------------------------------------------------------------------
-	// Magic-byte signatures for each allowed MIME type
-	// -------------------------------------------------------------------------
+    private static final Set<String> DOCUMENT_EXTENSIONS =
+            Set.of("jpg", "jpeg", "png", "pdf");
 
-	// JPEG: FF D8 FF
-	private static final byte[] MAGIC_JPEG = { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF };
+    private static final byte[] JPEG_SIGNATURE = {
+            (byte) 0xFF, (byte) 0xD8, (byte) 0xFF
+    };
 
-	// PNG: 89 50 4E 47 0D 0A 1A 0A
-	private static final byte[] MAGIC_PNG = { (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+    private static final byte[] PNG_SIGNATURE = {
+            (byte) 0x89, 0x50, 0x4E, 0x47,
+            0x0D, 0x0A, 0x1A, 0x0A
+    };
 
-	// PDF: 25 50 44 46 ("%PDF")
-	private static final byte[] MAGIC_PDF = { 0x25, 0x50, 0x44, 0x46 };
+    private static final byte[] PDF_SIGNATURE = {
+            0x25, 0x50, 0x44, 0x46, 0x2D
+    };
 
-	private FileUploadValidator() {
-		// utility class — no instances
-	}
+    private static final String[] FORBIDDEN_PDF_MARKERS = {
+            "/JavaScript",
+            "/JS",
+            "/Launch",
+            "/EmbeddedFile",
+            "/OpenAction",
+            "/RichMedia"
+    };
 
-	// -------------------------------------------------------------------------
-	// Public API
-	// -------------------------------------------------------------------------
+    private FileUploadValidator() {
+    }
 
-	/**
-	 * Validates an uploaded file for size, extension, and file-content signature.
-	 *
-	 * @param file the uploaded {@link MultipartFile}
-	 * @throws IllegalArgumentException if the file is empty, exceeds the size
-	 *                                  limit, has a disallowed extension, or its
-	 *                                  content does not match a known safe
-	 *                                  signature
-	 * @throws IOException              if the file content cannot be read
-	 */
-	public static void validate(MultipartFile file) throws IOException {
-		validateNotEmpty(file);
-		validateSize(file);
-		validateExtension(file);
-		validateMagicBytes(file);
-	}
+    public static ValidatedFile validate(
+            MultipartFile file,
+            String documentType) throws IOException {
 
-	// -------------------------------------------------------------------------
-	// Private helpers
-	// -------------------------------------------------------------------------
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Please select a file.");
+        }
 
-	private static void validateNotEmpty(MultipartFile file) {
-		if (file.isEmpty()) {
-			throw new IllegalArgumentException("Cannot upload an empty file.");
-		}
-	}
+        if (documentType == null || documentType.isBlank()) {
+            throw new IllegalArgumentException("Document type is required.");
+        }
 
-	private static void validateSize(MultipartFile file) {
-		if (file.getSize() > MAX_FILE_SIZE_BYTES) {
-			throw new IllegalArgumentException(
-					"File size exceeds the maximum allowed limit of " + (MAX_FILE_SIZE_BYTES / (1024 * 1024)) + " MB.");
-		}
-	}
+        String extension = validateFilename(file.getOriginalFilename());
 
-	private static void validateExtension(MultipartFile file) {
-		String originalFilename = file.getOriginalFilename();
-		if (originalFilename == null || originalFilename.isBlank()) {
-			throw new IllegalArgumentException("File name is missing or blank.");
-		}
+        validateDocumentTypeAndExtension(documentType, extension);
 
-		// Guard against double-extension attacks (e.g. "malware.jsp.jpg")
-		// by checking there is exactly one dot and it is not the first character.
-		String lower = originalFilename.toLowerCase(Locale.ROOT);
-		int lastDot = lower.lastIndexOf('.');
-		if (lastDot <= 0) {
-			throw new IllegalArgumentException("File name must have a valid extension.");
-		}
+        byte[] content = file.getBytes();
 
-		String ext = lower.substring(lastDot + 1);
-		if (!ALLOWED_EXTENSIONS.contains(ext)) {
-			throw new IllegalArgumentException(
-					"File type '." + ext + "' is not permitted. " + "Only JPG, JPEG, PNG, and PDF are accepted.");
-		}
-	}
+        validateSize(content.length, documentType);
 
-	private static void validateMagicBytes(MultipartFile file) throws IOException {
-		byte[] header = new byte[8];
-		int bytesRead;
+        String detectedMimeType = detectMimeType(content);
 
-		try (InputStream is = file.getInputStream()) {
-			bytesRead = is.read(header);
-		}
+        validateExtensionMatchesContent(extension, detectedMimeType);
 
-		validateHeader(bytesRead, header);
-	}
+        if (detectedMimeType.startsWith("image/")) {
+            validateImage(content);
+        } else if ("application/pdf".equals(detectedMimeType)) {
+            validatePdf(content);
+        } else {
+            throw new IllegalArgumentException("Unsupported file content.");
+        }
 
-	private static void validateHeader(int bytesRead, byte[] header) {
-		if (bytesRead < 4) {
-			throw new IllegalArgumentException("File content is too short to be a valid document.");
-		}
+        return new ValidatedFile(
+                extension,
+                detectedMimeType,
+                content
+        );
+    }
 
-		if (startsWith(header, MAGIC_JPEG) || startsWith(header, MAGIC_PNG) || startsWith(header, MAGIC_PDF)) {
-			return;
-		}
+    private static String validateFilename(String originalFilename) {
 
-		throw new IllegalArgumentException("File content does not match any permitted file type. "
-				+ "Only genuine JPG, PNG, and PDF files are accepted.");
-	}
+        if (originalFilename == null || originalFilename.isBlank()) {
+            throw new IllegalArgumentException("File name is missing.");
+        }
 
-	/**
-	 * Returns {@code true} if {@code data} starts with all bytes in
-	 * {@code signature}.
-	 */
-	private static boolean startsWith(byte[] data, byte[] signature) {
-		if (data.length < signature.length) {
-			return false;
-		}
-		for (int i = 0; i < signature.length; i++) {
-			if (data[i] != signature[i]) {
-				return false;
-			}
-		}
-		return true;
-	}
+        if (originalFilename.length() > 120) {
+            throw new IllegalArgumentException(
+                    "File name must not exceed 120 characters.");
+        }
+
+        if (originalFilename.contains("/") ||
+                originalFilename.contains("\\") ||
+                originalFilename.contains("..")) {
+            throw new IllegalArgumentException("Invalid file name.");
+        }
+
+        for (int i = 0; i < originalFilename.length(); i++) {
+            char c = originalFilename.charAt(i);
+
+            if (Character.isISOControl(c)) {
+                throw new IllegalArgumentException("Invalid file name.");
+            }
+        }
+
+        int dot = originalFilename.lastIndexOf('.');
+
+        if (dot <= 0 || dot == originalFilename.length() - 1) {
+            throw new IllegalArgumentException(
+                    "File must have a valid extension.");
+        }
+
+        String extension =
+                originalFilename.substring(dot + 1).toLowerCase(Locale.ROOT);
+
+        if (!extension.matches("[a-z0-9]{2,5}")) {
+            throw new IllegalArgumentException("Invalid file extension.");
+        }
+
+        return extension;
+    }
+
+    private static void validateDocumentTypeAndExtension(
+            String documentType,
+            String extension) {
+
+        if ("Photo".equalsIgnoreCase(documentType)) {
+            if (!IMAGE_EXTENSIONS.contains(extension)) {
+                throw new IllegalArgumentException(
+                        "Applicant photo must be JPG, JPEG or PNG.");
+            }
+            return;
+        }
+
+        if ("Signature".equalsIgnoreCase(documentType)) {
+            if (!Set.of("jpg", "jpeg").contains(extension)) {
+                throw new IllegalArgumentException(
+                        "Signature must be JPG or JPEG.");
+            }
+            return;
+        }
+
+        if (!DOCUMENT_EXTENSIONS.contains(extension)) {
+            throw new IllegalArgumentException(
+                    "Only PDF, JPG, JPEG and PNG files are accepted.");
+        }
+    }
+
+    private static void validateSize(long size, String documentType) {
+
+        long min;
+        long max;
+
+        if ("Photo".equalsIgnoreCase(documentType)) {
+            min = 10 * KB;
+            max = PHOTO_MAX;
+        } else if ("Signature".equalsIgnoreCase(documentType)) {
+            min = 4 * KB;
+            max = SIGNATURE_MAX;
+        } else {
+            min = 10 * KB;
+            max = OTHER_MAX;
+        }
+
+        if (size < min) {
+            throw new IllegalArgumentException(
+                    "File must be at least " + (min / KB) + " KB.");
+        }
+
+        if (size > max) {
+            throw new IllegalArgumentException(
+                    "File must not exceed " + (max / KB) + " KB.");
+        }
+    }
+
+    private static String detectMimeType(byte[] content) {
+
+        if (startsWith(content, JPEG_SIGNATURE)) {
+            return "image/jpeg";
+        }
+
+        if (startsWith(content, PNG_SIGNATURE)) {
+            return "image/png";
+        }
+
+        if (startsWith(content, PDF_SIGNATURE)) {
+            return "application/pdf";
+        }
+
+        throw new IllegalArgumentException(
+                "File content does not match an allowed file format.");
+    }
+
+    private static void validateExtensionMatchesContent(
+            String extension,
+            String mimeType) {
+
+        boolean valid =
+                (("jpg".equals(extension) || "jpeg".equals(extension))
+                        && "image/jpeg".equals(mimeType))
+                || ("png".equals(extension)
+                        && "image/png".equals(mimeType))
+                || ("pdf".equals(extension)
+                        && "application/pdf".equals(mimeType));
+
+        if (!valid) {
+            throw new IllegalArgumentException(
+                    "File extension does not match its actual content.");
+        }
+    }
+
+    private static void validateImage(byte[] content) throws IOException {
+
+        BufferedImage image = ImageIO.read(
+                new ByteArrayInputStream(content));
+
+        if (image == null) {
+            throw new IllegalArgumentException(
+                    "The uploaded image is invalid or corrupted.");
+        }
+
+        if (image.getWidth() <= 0 || image.getHeight() <= 0
+                || image.getWidth() > 10000
+                || image.getHeight() > 10000) {
+            throw new IllegalArgumentException(
+                    "Image dimensions are not permitted.");
+        }
+    }
+
+    private static void validatePdf(byte[] content) {
+
+        if (content.length < 20) {
+            throw new IllegalArgumentException("Invalid PDF file.");
+        }
+
+        String pdf = new String(
+                content,
+                java.nio.charset.StandardCharsets.ISO_8859_1);
+
+        int headerPosition = pdf.indexOf("%PDF-");
+
+        if (headerPosition < 0 || headerPosition > 1024) {
+            throw new IllegalArgumentException(
+                    "Invalid PDF header.");
+        }
+
+        int tailStart = Math.max(0, pdf.length() - 2048);
+        String tail = pdf.substring(tailStart);
+
+        if (!tail.contains("%%EOF")) {
+            throw new IllegalArgumentException(
+                    "PDF file appears incomplete or corrupted.");
+        }
+
+        for (String marker : FORBIDDEN_PDF_MARKERS) {
+            if (pdf.contains(marker)) {
+                throw new IllegalArgumentException(
+                        "PDF contains unsupported active content.");
+            }
+        }
+    }
+
+    private static boolean startsWith(
+            byte[] data,
+            byte[] signature) {
+
+        if (data.length < signature.length) {
+            return false;
+        }
+
+        for (int i = 0; i < signature.length; i++) {
+            if (data[i] != signature[i]) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public record ValidatedFile(
+            String extension,
+            String mimeType,
+            byte[] content) {
+    }
 }
