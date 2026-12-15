@@ -13,7 +13,7 @@ const passwordField = document.getElementById("password");
 if (passwordField) {
 
     // Block copy, cut, paste and context-menu operations.
-    ["copy", "cut", "paste", "contextmenu"].forEach(eventName => {
+    ["copy", "cut", "paste", "contextmenu", "drop"].forEach(eventName => {
         passwordField.addEventListener(eventName, function (event) {
             event.preventDefault();
             event.stopPropagation();
@@ -28,7 +28,7 @@ if (passwordField) {
 
         const clipboardShortcut =
             (modifier && ["c", "x", "v"].includes(key)) ||
-            (event.shiftKey && key === "insert") ||
+            (event.shiftKey && ["insert", "delete"].includes(key)) ||
             (event.ctrlKey && key === "insert");
 
         if (clipboardShortcut) {
