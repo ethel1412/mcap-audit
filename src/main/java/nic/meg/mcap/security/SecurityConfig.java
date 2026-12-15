@@ -668,8 +668,8 @@ public class SecurityConfig {
                     "http://10.179.2.80",
                     "https://mcap.nic.in"));
 
-            config.setAllowedMethods(List.of(
-                    "POST", "GET", "PUT", "DELETE", "OPTIONS"));
+        config.setAllowedMethods(List.of(
+                "GET", "POST", "HEAD"));
 
             config.setAllowedHeaders(List.of(
                     "Authorization",

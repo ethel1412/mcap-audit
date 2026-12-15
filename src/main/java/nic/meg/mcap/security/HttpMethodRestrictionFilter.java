@@ -2,6 +2,7 @@
 package nic.meg.mcap.security;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.Set;
 
 import org.springframework.core.Ordered;
@@ -21,11 +22,10 @@ public class HttpMethodRestrictionFilter extends OncePerRequestFilter {
     private static final Set<String> ALLOWED_METHODS = Set.of(
             "GET",
             "POST",
-            "HEAD",
-            "PUT",
-            "DELETE",
-            "OPTIONS"
+            "HEAD"
     );
+
+    private static final String ALLOW_HEADER = "GET, POST, HEAD";
 
     @Override
     protected void doFilterInternal(
@@ -34,11 +34,10 @@ public class HttpMethodRestrictionFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
 
-        String method = request.getMethod().toUpperCase();
+        String method = request.getMethod().toUpperCase(Locale.ROOT);
 
         if (!ALLOWED_METHODS.contains(method)) {
-            response.setHeader("Allow",
-                    "GET, POST, HEAD, PUT, DELETE, OPTIONS");
+            response.setHeader("Allow", ALLOW_HEADER);
             response.sendError(
                     HttpServletResponse.SC_METHOD_NOT_ALLOWED,
                     "HTTP method not allowed"
