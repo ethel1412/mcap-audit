@@ -7,6 +7,36 @@ document.addEventListener("DOMContentLoaded", function () {
   const steps = document.querySelectorAll(".step-number");
   const userType = document.getElementById("userType");
   const loginForm = document.getElementById("login-form");
+  // Disable clipboard operations on the login password field.
+const passwordField = document.getElementById("password");
+
+if (passwordField) {
+
+    // Block copy, cut, paste and context-menu operations.
+    ["copy", "cut", "paste", "contextmenu"].forEach(eventName => {
+        passwordField.addEventListener(eventName, function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        });
+    });
+
+    // Block common keyboard shortcuts for clipboard operations.
+    passwordField.addEventListener("keydown", function (event) {
+
+        const key = event.key.toLowerCase();
+        const modifier = event.ctrlKey || event.metaKey;
+
+        const clipboardShortcut =
+            (modifier && ["c", "x", "v"].includes(key)) ||
+            (event.shiftKey && key === "insert") ||
+            (event.ctrlKey && key === "insert");
+
+        if (clipboardShortcut) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    });
+}
   const dob = document.getElementById("dob-temp");
   const dobGroup = document.getElementById("dob-group");
   let isSubmitting = false;

@@ -148,9 +148,18 @@
                         <div class="row mb-3 align-items-center">
                             <label for="password" class="col-sm-4 col-form-label fw-bold">Password</label>
                             <div class="col-sm-8">
-                                <input type="password" class="form-control" id="password" name="password"
-                                       placeholder="Enter password" maxlength="250"
-                                       autocomplete="current-password" required>
+                                <input type="password"
+                                    class="form-control"
+                                    id="password"
+                                    name="password"
+                                    placeholder="Enter password"
+                                    maxlength="250"
+                                    autocomplete="current-password"
+                                    oncopy="return false"
+                                    oncut="return false"
+                                    onpaste="return false"
+                                    oncontextmenu="return false"
+                                    required>
                             </div>
                         </div>
 
