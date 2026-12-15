@@ -103,121 +103,221 @@ public class ApplicantServiceImpl implements ApplicantService {
 	@Autowired
 	private RSAUtil rsaUtil;
 
-	@Override
-	@Transactional
-	public ApplicantDTO registerApplicant(RegistrationFormDTO formDTO, Short admissionId) {
+    @Override
+    @Transactional
+    public ApplicantDTO registerApplicant(RegistrationFormDTO formDTO, Short admissionId) {
 
-		LocalDateTime now = LocalDateTime.now();
-		Applicant applicant = new Applicant();
-		User user = new User();
-		boolean isNewUser = true;
-		Application firstApplication = new Application();
+        // 1. Validate request object
+        if (formDTO == null) {
+            throw new IllegalArgumentException("Registration details are required.");
+        }
 
-		AdmissionWindow window = admissionWindowRepository
-				.findByAdmissionIdAndStartDateLessThanEqualAndEndDateGreaterThanEqual(admissionId, now, now)
-				.orElseThrow(() -> new RuntimeException("No active admission window found"));
+        // 2. Validate mandatory fields at service level.
+        // This prevents bypassing validation by calling the service directly.
+        if (isBlank(formDTO.getFirstName())) {
+            throw new IllegalArgumentException("First Name is required.");
+        }
 
-		int existingCount = applicantRepository.countByPhoneNumber(formDTO.getPhoneNumber());
+        if (isBlank(formDTO.getLastName())) {
+            throw new IllegalArgumentException("Last Name is required.");
+        }
 
-		if (existingCount > 3) {
-			throw new ApplicationAlreadyExistsException("Maximum 3 applications allowed per phone number");
-		}
+        if (isBlank(formDTO.getCountryPhoneCode())) {
+            throw new IllegalArgumentException("Country code is required.");
+        }
 
-		modelMapper.map(formDTO, applicant);
+        if (isBlank(formDTO.getPhoneNumber())) {
+            throw new IllegalArgumentException("Phone number is required.");
+        }
 
-		try {
-			String decryptedDob = rsaUtil.decrypt(formDTO.getDateOfBirth());
+        if (isBlank(formDTO.getDateOfBirth())) {
+            throw new IllegalArgumentException("Date of Birth is required.");
+        }
 
-			if (decryptedDob == null || decryptedDob.isBlank()) {
-				throw new IllegalArgumentException("Invalid Date of Birth");
-			}
+        if (isBlank(formDTO.getEmail())) {
+            throw new IllegalArgumentException("Email is required.");
+        }
 
-			LocalDate dob = LocalDate.parse(decryptedDob);
-			applicant.setDateOfBirth(dob);
+        if (isBlank(formDTO.getGenderCode())) {
+            throw new IllegalArgumentException("Gender is required.");
+        }
 
-		} catch (DateTimeParseException e) {
-			throw new IllegalArgumentException("Invalid Date format for Date of Birth", e);
+        if (isBlank(formDTO.getPassword())) {
+            throw new IllegalArgumentException("Password is required.");
+        }
 
-		} catch (GeneralSecurityException e) {
-			throw new IllegalArgumentException("Error decrypting Date of Birth", e);
-		}
+        // 3. Normalize input values
+        String firstName = formDTO.getFirstName().trim();
+        String middleName = formDTO.getMiddleName() == null
+                ? null
+                : formDTO.getMiddleName().trim();
+        String lastName = formDTO.getLastName().trim();
+        String countryPhoneCode = formDTO.getCountryPhoneCode().trim();
+        String phoneNumber = formDTO.getPhoneNumber().trim();
+        String email = formDTO.getEmail().trim();
 
-		Gender gender = Gender.builder().genderCode(formDTO.getGenderCode()).build();
-		applicant.setGender(gender);
-		firstApplication.setApplicant(applicant);
-		firstApplication.setAdmissionWindow(window);
-		Integer applicationSequence = getNextApplicationSequenceForWindow(window);
-		String applicationNo = ApplicationCodeGenerator.generate(window.getAdmissionId(), applicationSequence);
-		firstApplication.setApplicationNo(applicationNo);
-		applicant.setApplicantNo(applicationNo);
-		firstApplication.setApplicantType(ApplicantType.UNKNOWN);
-		applicant.getApplications().add(firstApplication);
+        if (firstName.length() > 255 || lastName.length() > 255
+                || (middleName != null && middleName.length() > 255)
+                || email.length() > 255) {
+            throw new IllegalArgumentException("One or more registration fields exceed the permitted length.");
+        }
 
-		user.setUsername(formDTO.getPhoneNumber());
+        // 4. Validate phone number on the server
+        if ("+91".equals(countryPhoneCode)) {
+            if (!phoneNumber.matches("^[0-9]{10}$")) {
+                throw new IllegalArgumentException("Enter a valid 10-digit Indian mobile number.");
+            }
+        } else {
+            if (!phoneNumber.matches("^[0-9]{5,15}$")) {
+                throw new IllegalArgumentException("Enter a valid phone number.");
+            }
+        }
 
-		try {
-			String decryptedDob = rsaUtil.decrypt(formDTO.getDateOfBirth());
+        // 5. Validate admission window
+        LocalDateTime now = LocalDateTime.now();
 
-			if (decryptedDob == null || decryptedDob.isBlank()) {
-				throw new IllegalArgumentException("Invalid Date of Birth");
-			}
+        AdmissionWindow window = admissionWindowRepository
+                .findByAdmissionIdAndStartDateLessThanEqualAndEndDateGreaterThanEqual(
+                        admissionId, now, now)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("No active admission window found."));
 
-			LocalDate dob = LocalDate.parse(decryptedDob);
-			applicant.setDateOfBirth(dob);
+        // 6. Preserve the existing maximum application limit
+        int existingCount = applicantRepository.countByPhoneNumber(phoneNumber);
 
-		} catch (Exception e) {
-			throw new IllegalArgumentException("Invalid or corrupted Date of Birth");
-		}
+        if (existingCount > 3) {
+            throw new ApplicationAlreadyExistsException(
+                    "Maximum 3 applications allowed per phone number");
+        }
 
-		try {
-			String decryptedPassword = rsaUtil.decrypt(formDTO.getPassword());
-			if (decryptedPassword == null || decryptedPassword.isBlank()) {
-				throw new IllegalArgumentException("Invalid Password");
-			}
+        // 7. Decrypt and validate Date of Birth only once
+        LocalDate dob;
 
-			String hashedPassword = passwordEncoder.encode(decryptedPassword);
-			user.setPassword(hashedPassword);
+        try {
+            String decryptedDob = rsaUtil.decrypt(formDTO.getDateOfBirth());
 
-		} catch (Exception e) {
-			throw new IllegalArgumentException("Invalid or corrupted Password");
-		}
+            if (isBlank(decryptedDob)) {
+                throw new IllegalArgumentException("Invalid Date of Birth.");
+            }
 
-		user.setOrgOwnerType(nic.meg.mcap.enums.OrgOwnerType.APPLICANT);
-		Role applicantRole = roleRepository.findById("5").orElseThrow(() -> new RuntimeException("Role not found"));
-		applicantRole.setRoleId(applicantRole.getRoleId());
-		user.setRole(applicantRole);
-		user.setEnabled(true);
-		user.setAccountNonExpired(true);
-		user.setAccountNonLocked(true);
-		user.setCredentialsNonExpired(true);
-		user.setPhoneNumber(null);
-		userRepository.save(user);
-		applicant.setUser(user);
+            dob = LocalDate.parse(decryptedDob);
 
-		// check duplicates
-		boolean duplicateByEmail = applicantRepository.existsByFirstNameIgnoreCaseAndDateOfBirthAndEmailIgnoreCase(
-				applicant.getFirstName(), applicant.getDateOfBirth(), applicant.getEmail());
+            if (dob.isAfter(LocalDate.now())) {
+                throw new IllegalArgumentException("Date of Birth cannot be in the future.");
+            }
 
-		boolean duplicateByPhone = applicantRepository.existsByFirstNameIgnoreCaseAndDateOfBirthAndPhoneNumber(
-				applicant.getFirstName(), applicant.getDateOfBirth(), applicant.getPhoneNumber());
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Invalid Date format for Date of Birth.", e);
 
-		boolean duplicateEmail = applicantRepository.existsByEmailIgnoreCaseTrimmed(applicant.getEmail());
+        } catch (GeneralSecurityException e) {
+            throw new IllegalArgumentException("Unable to decrypt Date of Birth.", e);
+        }
 
-		if (duplicateByEmail || duplicateByPhone) {
+        // 8. Validate gender against the database
+        Gender gender = genderRepository.findById(formDTO.getGenderCode().trim())
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Invalid Gender selection."));
 
-			throw new RuntimeException("Duplicate applicant found with same First Name + DOB + Email/Phone Number");
-		}
+        // 9. Check duplicate applicant records BEFORE creating a user
+        boolean duplicateByEmail =
+                applicantRepository.existsByFirstNameIgnoreCaseAndDateOfBirthAndEmailIgnoreCase(
+                        firstName, dob, email);
 
-		if (duplicateEmail) {
+        boolean duplicateByPhone =
+                applicantRepository.existsByFirstNameIgnoreCaseAndDateOfBirthAndPhoneNumber(
+                        firstName, dob, phoneNumber);
 
-			throw new RuntimeException("Duplicate applicant with same email");
-		}
-		applicant = applicantRepository.save(applicant);
+        boolean duplicateEmail =
+                applicantRepository.existsByEmailIgnoreCaseTrimmed(email);
 
-		ApplicantDTO returnDto = convertToDto(applicant);
-		returnDto.setNewUser(isNewUser);
-		return returnDto;
-	}
+        if (duplicateByEmail || duplicateByPhone) {
+            throw new ApplicationAlreadyExistsException(
+                    "Duplicate applicant found with same First Name, Date of Birth and Email/Phone Number.");
+        }
+
+        if (duplicateEmail) {
+            throw new ApplicationAlreadyExistsException(
+                    "An applicant with this email address already exists.");
+        }
+
+        // 10. Decrypt password and encode it using BCrypt
+        String hashedPassword;
+
+        try {
+            String decryptedPassword = rsaUtil.decrypt(formDTO.getPassword());
+
+            if (isBlank(decryptedPassword)) {
+                throw new IllegalArgumentException("Invalid Password.");
+            }
+
+            hashedPassword = passwordEncoder.encode(decryptedPassword);
+
+        } catch (GeneralSecurityException e) {
+            throw new IllegalArgumentException("Unable to decrypt Password.", e);
+        }
+
+        // 11. Prepare Applicant entity
+        Applicant applicant = new Applicant();
+
+        applicant.setFirstName(firstName);
+        applicant.setMiddleName(middleName);
+        applicant.setLastName(lastName);
+        applicant.setCountryPhoneCode(countryPhoneCode);
+        applicant.setPhoneNumber(phoneNumber);
+        applicant.setDateOfBirth(dob);
+        applicant.setEmail(email);
+        applicant.setGender(gender);
+
+        // 12. Prepare User entity
+        User user = new User();
+
+        user.setUsername(phoneNumber);
+        user.setPassword(hashedPassword);
+        user.setOrgOwnerType(nic.meg.mcap.enums.OrgOwnerType.APPLICANT);
+
+        Role applicantRole = roleRepository.findById("5")
+                .orElseThrow(() ->
+                        new IllegalStateException("Applicant role is not configured."));
+
+        user.setRole(applicantRole);
+        user.setEnabled(true);
+        user.setAccountNonExpired(true);
+        user.setAccountNonLocked(true);
+        user.setCredentialsNonExpired(true);
+        user.setPhoneNumber(null);
+
+        // 13. Generate application number
+        Integer applicationSequence = getNextApplicationSequenceForWindow(window);
+
+        String applicationNo = ApplicationCodeGenerator.generate(
+                window.getAdmissionId(), applicationSequence);
+
+        Application firstApplication = new Application();
+
+        firstApplication.setApplicant(applicant);
+        firstApplication.setAdmissionWindow(window);
+        firstApplication.setApplicationNo(applicationNo);
+        firstApplication.setApplicantType(ApplicantType.UNKNOWN);
+
+        applicant.setApplicantNo(applicationNo);
+        applicant.getApplications().add(firstApplication);
+
+        // 14. Save related records within the same transaction
+        userRepository.save(user);
+
+        applicant.setUser(user);
+
+        applicant = applicantRepository.save(applicant);
+
+        // 15. Return response
+        ApplicantDTO returnDto = convertToDto(applicant);
+        returnDto.setNewUser(true);
+
+        return returnDto;
+    }
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
 
 	@Override
 	@Transactional

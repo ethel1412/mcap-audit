@@ -166,37 +166,102 @@ public class ApplicantDataController {
         return null; // Regular applicant, correction window open - editing allowed
     }
 
-    @PostMapping("/register")
-    @ResponseBody
-    public ResponseEntity<?> processRegistration(@Valid @ModelAttribute("applicantDTO") RegistrationFormDTO formDTO,
-                                                 HttpServletRequest request, BindingResult result, @RequestParam("admissionCode") String admissionCode) {
 
-        if (result.hasErrors()) {
-            Map<String, String> errors = result.getFieldErrors().stream().collect(Collectors
-                    .toMap(fieldError -> fieldError.getField(), fieldError -> fieldError.getDefaultMessage()));
-            return ResponseEntity.badRequest().body(Map.of("message", "Validation failed", "errors", errors));
-        }
-        try {
+@PostMapping("/register")
+@ResponseBody
+public ResponseEntity<?> processRegistration(
+        @Valid @ModelAttribute("applicantDTO") RegistrationFormDTO formDTO,
+        BindingResult result,
+        HttpServletRequest request,
+        @RequestParam("admissionCode") String admissionCode) {
 
-            AdmissionWindow window = admissionWindowRepository.findByAdmissionCode(admissionCode).orElse(null);
+    if (result.hasErrors()) {
+        Map<String, String> errors = result.getFieldErrors()
+                .stream()
+                .collect(Collectors.toMap(
+                        fieldError -> fieldError.getField(),
+                        fieldError -> fieldError.getDefaultMessage(),
+                        (first, second) -> first
+                ));
 
-            ApplicantDTO savedApplicant = applicantService.registerApplicant(formDTO, window.getAdmissionId());
-
-            return ResponseEntity.ok(Map.of("message", "Application Registered Successfully", "applicantNo",
-                    savedApplicant.getApplicantNo(), "isNewUser", savedApplicant.isNewUser()));
-
-        } catch (ApplicationAlreadyExistsException e) {
-
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", e.getMessage()));
-
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
-
-        } catch (Exception e) {
-            return ResponseEntity.internalServerError()
-                    .body(Map.of("message", "We encountered a technical issue while processing your registration."));
-        }
+        return ResponseEntity.badRequest().body(
+                Map.of(
+                        "message", "Validation failed",
+                        "errors", errors
+                )
+        );
     }
+
+    try {
+        if (admissionCode == null
+                || !admissionCode.matches("^[A-Za-z0-9_-]{1,50}$")) {
+
+            return ResponseEntity.badRequest().body(
+                    Map.of("message", "Invalid admission code.")
+            );
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        AdmissionWindow window = admissionWindowRepository
+                .findByAdmissionCode(admissionCode)
+                .orElse(null);
+
+        if (window == null
+                || !window.isActive()
+                || now.isBefore(window.getStartDate())
+                || now.isAfter(window.getEndDate())) {
+
+            return ResponseEntity.badRequest().body(
+                    Map.of(
+                            "message",
+                            "The selected admission window is invalid or no longer open."
+                    )
+            );
+        }
+
+        ApplicantDTO savedApplicant = applicantService.registerApplicant(
+                formDTO,
+                window.getAdmissionId()
+        );
+
+        return ResponseEntity.ok(
+                Map.of(
+                        "message", "Application Registered Successfully",
+                        "applicantNo", savedApplicant.getApplicantNo(),
+                        "isNewUser", savedApplicant.isNewUser()
+                )
+        );
+
+    } catch (ApplicationAlreadyExistsException e) {
+
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("message", e.getMessage()));
+
+    } catch (IllegalArgumentException e) {
+
+        return ResponseEntity.badRequest()
+                .body(Map.of("message", e.getMessage()));
+
+    } catch (RuntimeException e) {
+
+        logger.error("Registration failed", e);
+
+        return ResponseEntity.badRequest()
+                .body(Map.of("message", e.getMessage()));
+
+    } catch (Exception e) {
+
+        logger.error("Unexpected registration error", e);
+
+        return ResponseEntity.internalServerError()
+                .body(Map.of(
+                        "message",
+                        "We encountered a technical issue while processing your registration."
+                ));
+    }
+}
+
 
     @PostMapping("/select-admission")
     public String selectAdmissionWindow(@RequestParam("admissionCode") String admissionCode,
